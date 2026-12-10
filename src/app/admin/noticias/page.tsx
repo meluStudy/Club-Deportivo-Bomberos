@@ -11,24 +11,37 @@ export default async function AdminPosts() {
   const staff = await requireStaff();
   const admin = isAdmin(staff);
   const [posts, sections] = await Promise.all([
-    prisma.post.findMany({ where: admin ? {} : { sectionId: staff.managedSectionId }, orderBy: { createdAt: "desc" }, include: { section: true } }),
-    prisma.section.findMany({ where: admin ? {} : { id: staff.managedSectionId! }, orderBy: { order: "asc" } }),
+    prisma.post.findMany({
+      where: admin ? {} : { OR: [{ authorId: staff.id }, ...(staff.managedSectionId ? [{ sectionId: staff.managedSectionId }] : [])] },
+      orderBy: { createdAt: "desc" },
+      include: { section: true, author: { select: { name: true } } },
+    }),
+    prisma.section.findMany({ where: admin ? {} : { id: staff.managedSectionId ?? "—" }, orderBy: { order: "asc" } }),
   ]);
   return (
     <>
-      <AdminHeader title="Noticias" description={admin ? "Publica y edita la actualidad del club." : `Noticias de la sección de ${staff.managedSection?.name}.`} />
-      <Details summary="➕ Nueva noticia"><PostForm sections={sections} admin={admin} /></Details>
+      <AdminHeader
+        title="Noticias"
+        description={
+          admin
+            ? "Publica y edita la actualidad del club: noticias generales o de cada sección."
+            : staff.managedSection
+              ? `Publica noticias de ${staff.managedSection.name} o generales del club.`
+              : "Publica noticias generales del club."
+        }
+      />
+      <Details summary="➕ Nueva noticia"><PostForm sections={sections} /></Details>
       <div className="mt-8 space-y-4">
         {posts.map((p) => (
           <section key={p.id} className="rounded-2xl bg-white p-6 shadow-card">
             <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <h2 className="text-lg font-bold">{p.title} {p.featured && <Badge tone="soft">Destacada</Badge>} {!p.publishedAt && <Badge tone="neutral">Borrador</Badge>}</h2>
-                <p className="text-sm text-ink-500">{p.section?.name ?? "Club"} · {p.publishedAt ? `Publicada el ${formatDate(p.publishedAt)}` : "Sin publicar"}</p>
+                <p className="text-sm text-ink-500">{p.section?.name ?? "Club (general)"} · {p.publishedAt ? `Publicada el ${formatDate(p.publishedAt)}` : "Sin publicar"}{p.author ? ` · ${p.author.name}` : ""}</p>
               </div>
               <form action={deletePostAction}><input type="hidden" name="id" value={p.id} /><button className="text-xs text-ink-500 underline hover:text-brand-600">Eliminar</button></form>
             </div>
-            <Details summary="Editar"><PostForm sections={sections} post={p} admin={admin} /></Details>
+            <Details summary="Editar"><PostForm sections={sections} post={p} /></Details>
           </section>
         ))}
       </div>
@@ -36,15 +49,15 @@ export default async function AdminPosts() {
   );
 }
 
-function PostForm({ sections, post, admin }: { sections: { id: string; name: string }[]; admin: boolean; post?: { id: string; title: string; slug: string; excerpt: string; content: string; coverImage: string | null; sectionId: string | null; featured: boolean; publishedAt: Date | null } }) {
+function PostForm({ sections, post }: { sections: { id: string; name: string }[]; post?: { id: string; title: string; slug: string; excerpt: string; content: string; coverImage: string | null; sectionId: string | null; featured: boolean; publishedAt: Date | null } }) {
   return (
     <form action={upsertPostAction} className="grid gap-4 sm:grid-cols-2">
       {post && <input type="hidden" name="id" value={post.id} />}
       <Field label="Título" name="title"><input id="title" name="title" defaultValue={post?.title} required className={inputClass} /></Field>
       <Field label="Slug (URL)" name="slug"><input id="slug" name="slug" defaultValue={post?.slug} className={inputClass} /></Field>
       <Field label="Sección" name="sectionId">
-        <select id="sectionId" name="sectionId" defaultValue={post?.sectionId ?? sections[0]?.id ?? ""} className={inputClass}>
-          {admin && <option value="">Club (general)</option>}
+        <select id="sectionId" name="sectionId" defaultValue={post ? (post.sectionId ?? "") : (sections[0]?.id ?? "")} className={inputClass}>
+          <option value="">Club (general)</option>
           {sections.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
         </select>
       </Field>

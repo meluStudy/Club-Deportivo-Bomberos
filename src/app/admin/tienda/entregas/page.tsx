@@ -5,63 +5,68 @@ import { requireTienda } from "@/lib/auth";
 import { AdminHeader, Table, th, td, smallBtn, smallInput } from "@/components/admin/ui";
 import { Alert } from "@/components/ui/form";
 import { Estado } from "@/components/shop/estado";
-import { deshacerEntregaAction, entregarPrendaAction, entregarRegaloAction } from "@/actions/tienda";
+import { deshacerEntregaAction, entregarAction, guardarContactoTiendaAction } from "@/actions/tienda";
 import { ESTADO_PRENDA, ESTADO_REGALO } from "@/lib/estados-tienda";
 import { cn, formatDate, formatDateTime } from "@/lib/utils";
 
 const VISTAS = [
-  { id: "ropa", label: "Ropa por entregar" },
-  { id: "regalos", label: "Regalos por entregar" },
+  { id: "pendiente", label: "Por entregar" },
+  { id: "entregado", label: "Entregado" },
   { id: "por-llegar", label: "Por llegar" },
-  { id: "ropa-entregada", label: "Ropa entregada" },
-  { id: "regalos-entregados", label: "Regalos entregados" },
 ] as const;
 type Vista = (typeof VISTAS)[number]["id"];
 
 const talla = (v: { size: string | null; color: string | null } | null) => (v ? [v.color, v.size].filter(Boolean).join(" · ") || "Única" : "Sin talla");
 
 export default async function Entregas({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  await requireTienda();
+  const staff = await requireTienda();
   const sp = await searchParams;
-  const vista: Vista = (VISTAS.find((v) => v.id === sp.vista)?.id ?? "ropa") as Vista;
+  // Compatibilidad con los enlaces antiguos (ropa, regalos, ropa-entregada…)
+  const pedida = sp.vista === "ropa" || sp.vista === "regalos" ? "pendiente" : sp.vista?.includes("entregad") ? "entregado" : sp.vista;
+  const vista: Vista = (VISTAS.find((v) => v.id === pedida)?.id ?? "pendiente") as Vista;
   const q = (sp.q ?? "").trim();
 
-  // Búsqueda por nombre o correo de quien compró o del socio
   const filtroPedido: Prisma.OrderItemWhereInput = q ? { order: { OR: [{ fullName: { contains: q, mode: "insensitive" } }, { email: { contains: q, mode: "insensitive" } }] } } : {};
   const filtroSocio: Prisma.GiftAssignmentWhereInput = q ? { user: { OR: [{ name: { contains: q, mode: "insensitive" } }, { email: { contains: q, mode: "insensitive" } }] } } : {};
+  const estadoRopa: Prisma.OrderItemWhereInput["status"] = vista === "pendiente" ? "LISTA" : vista === "entregado" ? "ENTREGADA" : { in: ["SOLICITADA", "ACEPTADA", "PEDIDA"] };
+  const estadoRegalo: Prisma.GiftAssignmentWhereInput["status"] = vista === "pendiente" ? "LISTO" : vista === "entregado" ? "ENTREGADO" : { in: ["SIN_TALLA", "PENDIENTE", "PEDIDO"] };
 
-  const enRopa = vista === "ropa" || vista === "ropa-entregada" || vista === "por-llegar";
-  const enRegalos = vista === "regalos" || vista === "regalos-entregados" || vista === "por-llegar";
-  const estadosRopa: Prisma.OrderItemWhereInput["status"] =
-    vista === "ropa" ? "LISTA" : vista === "ropa-entregada" ? "ENTREGADA" : { in: ["SOLICITADA", "ACEPTADA", "PEDIDA"] };
-  const estadosRegalo: Prisma.GiftAssignmentWhereInput["status"] =
-    vista === "regalos" ? "LISTO" : vista === "regalos-entregados" ? "ENTREGADO" : { in: ["SIN_TALLA", "PENDIENTE", "PEDIDO"] };
-
-  const [ropa, regalos] = await Promise.all([
-    enRopa
-      ? prisma.orderItem.findMany({
-          where: { status: estadosRopa, order: { status: "PAID" }, ...filtroPedido },
-          include: { order: true },
-          orderBy: vista === "ropa-entregada" ? { deliveredAt: "desc" } : { order: { fullName: "asc" } },
-          take: 300,
-        })
-      : [],
-    enRegalos
-      ? prisma.giftAssignment.findMany({
-          where: { status: estadosRegalo, ...filtroSocio },
-          include: { user: true, variant: true, campaign: { include: { product: true } } },
-          orderBy: vista === "regalos-entregados" ? { deliveredAt: "desc" } : { user: { name: "asc" } },
-          take: 300,
-        })
-      : [],
+  const [ropa, regalos, yo] = await Promise.all([
+    prisma.orderItem.findMany({
+      where: { status: estadoRopa, order: { status: "PAID" }, ...filtroPedido },
+      include: { order: true },
+      orderBy: vista === "entregado" ? { deliveredAt: "desc" } : { order: { fullName: "asc" } },
+      take: 300,
+    }),
+    prisma.giftAssignment.findMany({
+      where: { status: estadoRegalo, ...filtroSocio },
+      include: { user: true, variant: true, campaign: { include: { product: true } } },
+      orderBy: vista === "entregado" ? { deliveredAt: "desc" } : { user: { name: "asc" } },
+      take: 300,
+    }),
+    prisma.user.findUnique({ where: { id: staff.id }, select: { shopContactPhone: true, shopContactNote: true } }),
   ]);
-
+  const entregadores = new Map(
+    (await prisma.user.findMany({ where: { id: { in: [...ropa, ...regalos].map((x) => x.deliveredById).filter(Boolean) as string[] } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]),
+  );
   const enlace = (v: Vista) => `/admin/tienda/entregas?vista=${v}${q ? `&q=${encodeURIComponent(q)}` : ""}`;
+  const marcable = vista === "pendiente";
 
   return (
     <>
-      <AdminHeader title="Entregas" description="Busca a la persona, entrega la ropa o el regalo y márcalo. Todo queda anotado con la fecha y quién lo entregó." />
-      {sp.entregado && <div className="mb-6"><Alert tone="success">Entrega anotada.</Alert></div>}
+      <AdminHeader title="Entregas" description="Busca a la persona, marca lo que se lleva y entrégalo. Si lo recoge otra persona, apunta quién: el titular recibe un correo con la entrega." />
+      {sp.entregado && <div className="mb-6"><Alert tone="success">Entrega anotada ({sp.entregado}). Cada titular recibe un correo de confirmación.</Alert></div>}
+      {sp.contacto && <div className="mb-6"><Alert tone="success">Contacto guardado. Lo verán los socios que tengan algo por recoger.</Alert></div>}
+      {sp.error && <div className="mb-6"><Alert tone="error">{sp.error}</Alert></div>}
+
+      {staff.shopManager && (
+        <form action={guardarContactoTiendaAction} className="mb-8 grid gap-3 rounded-2xl bg-white p-5 shadow-card sm:grid-cols-[1fr_2fr_auto] sm:items-end">
+          <p className="text-sm font-semibold sm:col-span-3">Tu contacto para que los socios queden contigo</p>
+          <input name="phone" defaultValue={yo?.shopContactPhone ?? ""} placeholder="Teléfono o WhatsApp" className={`${smallInput} h-11`} aria-label="Teléfono" />
+          <input name="note" defaultValue={yo?.shopContactNote ?? ""} placeholder="Cuándo y dónde: p. ej. Parque 8, mañanas de lunes a jueves" className={`${smallInput} h-11`} aria-label="Cuándo y dónde" />
+          <button className={`${smallBtn} h-11 px-5`}>Guardar</button>
+        </form>
+      )}
 
       <form className="mb-6 flex flex-wrap gap-2" action="/admin/tienda/entregas">
         <input type="hidden" name="vista" value={vista} />
@@ -78,76 +83,75 @@ export default async function Entregas({ searchParams }: { searchParams: Promise
         ))}
       </div>
 
-      {enRopa && (
-        <section className="mb-8">
-          {vista === "por-llegar" && <h2 className="mb-3 text-xl font-bold uppercase">Ropa</h2>}
-          <Table>
-            <thead>
-              <tr><th className={th}>Persona</th><th className={th}>Prenda</th><th className={th}>Estado</th><th className={th}>{vista === "ropa-entregada" ? "Entregada" : "Pedido"}</th><th className={th}></th></tr>
-            </thead>
-            <tbody>
-              {ropa.length === 0 && <tr><td className={`${td} text-center text-ink-500`} colSpan={5}>Nada en esta lista.</td></tr>}
-              {ropa.map((i) => (
-                <tr key={i.id}>
-                  <td className={td}><p className="font-semibold">{i.order.fullName}</p><p className="text-xs text-ink-500">{i.order.email}{i.order.phone ? ` · ${i.order.phone}` : ""}</p></td>
-                  <td className={td}>{i.quantity} × {i.productName} <span className="text-ink-500">· {i.variantLabel}</span>{i.order.shippingMethod === "envio" && <p className="text-xs font-semibold text-amber-700">Envío a domicilio</p>}</td>
-                  <td className={td}><Estado texto={ESTADO_PRENDA[i.status].panel} tono={ESTADO_PRENDA[i.status].tono} /></td>
-                  <td className={td}>{vista === "ropa-entregada" && i.deliveredAt ? formatDateTime(i.deliveredAt) : <span className="font-mono text-xs">{i.orderId.slice(-8).toUpperCase()}</span>}</td>
-                  <td className={td}>
-                    {i.status === "LISTA" && (
-                      <form action={entregarPrendaAction}>
-                        <input type="hidden" name="id" value={i.id} /><input type="hidden" name="vista" value={vista} /><input type="hidden" name="q" value={q} />
-                        <button className={smallBtn}>Entregar</button>
-                      </form>
-                    )}
-                    {i.status === "ENTREGADA" && (
-                      <form action={deshacerEntregaAction}>
-                        <input type="hidden" name="id" value={i.id} /><input type="hidden" name="vista" value={vista} /><input type="hidden" name="q" value={q} />
-                        <button className="text-xs text-ink-500 underline">Deshacer</button>
-                      </form>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
-        </section>
-      )}
+      {marcable && <form id="entregar" action={entregarAction}><input type="hidden" name="vista" value={vista} /><input type="hidden" name="q" value={q} /></form>}
 
-      {enRegalos && (
-        <section>
-          {vista === "por-llegar" && <h2 className="mb-3 text-xl font-bold uppercase">Regalos anuales</h2>}
-          <Table>
-            <thead>
-              <tr><th className={th}>Socio</th><th className={th}>Regalo</th><th className={th}>Estado</th><th className={th}>{vista === "regalos-entregados" ? "Entregado" : "Recoger antes del"}</th><th className={th}></th></tr>
-            </thead>
-            <tbody>
-              {regalos.length === 0 && <tr><td className={`${td} text-center text-ink-500`} colSpan={5}>Nada en esta lista.</td></tr>}
-              {regalos.map((g) => (
-                <tr key={g.id}>
-                  <td className={td}><p className="font-semibold">{g.user.name}</p><p className="text-xs text-ink-500">{g.user.email}</p></td>
-                  <td className={td}>{g.campaign.product.name} <span className="text-ink-500">· {talla(g.variant)}</span></td>
-                  <td className={td}><Estado texto={ESTADO_REGALO[g.status].panel} tono={ESTADO_REGALO[g.status].tono} /></td>
-                  <td className={td}>{vista === "regalos-entregados" && g.deliveredAt ? formatDateTime(g.deliveredAt) : formatDate(g.deadline)}</td>
-                  <td className={td}>
-                    {g.status === "LISTO" && (
-                      <form action={entregarRegaloAction}>
-                        <input type="hidden" name="id" value={g.id} /><input type="hidden" name="q" value={q} />
-                        <button className={smallBtn}>Entregar</button>
-                      </form>
-                    )}
-                    {g.status === "ENTREGADO" && (
-                      <form action={deshacerEntregaAction}>
-                        <input type="hidden" name="id" value={g.id} /><input type="hidden" name="tipo" value="regalo" /><input type="hidden" name="vista" value={vista} /><input type="hidden" name="q" value={q} />
-                        <button className="text-xs text-ink-500 underline">Deshacer</button>
-                      </form>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
-        </section>
+      <Table>
+        <thead>
+          <tr>
+            {marcable && <th className={th}><span className="sr-only">Marcar</span></th>}
+            <th className={th}>Persona</th>
+            <th className={th}>Qué</th>
+            <th className={th}>Estado</th>
+            <th className={th}>{vista === "entregado" ? "Entrega" : vista === "pendiente" ? "Plazo / pedido" : "Pedido"}</th>
+            {vista === "entregado" && <th className={th}></th>}
+          </tr>
+        </thead>
+        <tbody>
+          {ropa.length + regalos.length === 0 && <tr><td className={`${td} text-center text-ink-500`} colSpan={6}>Nada en esta lista{q ? " para esa búsqueda" : ""}.</td></tr>}
+          {regalos.map((g) => (
+            <tr key={g.id}>
+              {marcable && <td className={td}><input type="checkbox" name="regalo" value={g.id} form="entregar" className="size-5 accent-brand-600" aria-label={`Entregar regalo de ${g.user.name}`} /></td>}
+              <td className={td}><p className="font-semibold">{g.user.name}</p><p className="text-xs text-ink-500">{g.user.email}{g.user.phone ? ` · ${g.user.phone}` : ""}</p></td>
+              <td className={td}><span className="font-semibold text-brand-700">Regalo</span> · {g.campaign.product.name} <span className="text-ink-500">· {talla(g.variant)}</span></td>
+              <td className={td}><Estado texto={ESTADO_REGALO[g.status].panel} tono={ESTADO_REGALO[g.status].tono} /></td>
+              <td className={td}>
+                {vista === "entregado" && g.deliveredAt ? (
+                  <>{formatDateTime(g.deliveredAt)}<span className="block text-xs text-ink-500">{entregadores.get(g.deliveredById ?? "") ?? ""}{g.pickedUpBy ? ` · recogió ${g.pickedUpBy}` : ""}</span></>
+                ) : (
+                  `antes del ${formatDate(g.deadline)}`
+                )}
+              </td>
+              {vista === "entregado" && (
+                <td className={td}>
+                  <form action={deshacerEntregaAction}>
+                    <input type="hidden" name="id" value={g.id} /><input type="hidden" name="tipo" value="regalo" /><input type="hidden" name="vista" value={vista} /><input type="hidden" name="q" value={q} />
+                    <button className="text-xs text-ink-500 underline">Deshacer</button>
+                  </form>
+                </td>
+              )}
+            </tr>
+          ))}
+          {ropa.map((i) => (
+            <tr key={i.id}>
+              {marcable && <td className={td}><input type="checkbox" name="prenda" value={i.id} form="entregar" className="size-5 accent-brand-600" aria-label={`Entregar ${i.productName} de ${i.order.fullName}`} /></td>}
+              <td className={td}><p className="font-semibold">{i.order.fullName}</p><p className="text-xs text-ink-500">{i.order.email}{i.order.phone ? ` · ${i.order.phone}` : ""}</p></td>
+              <td className={td}>{i.quantity} × {i.productName} <span className="text-ink-500">· {i.variantLabel}</span>{i.order.shippingMethod === "envio" && <p className="text-xs font-semibold text-amber-700">Envío a domicilio</p>}</td>
+              <td className={td}><Estado texto={ESTADO_PRENDA[i.status].panel} tono={ESTADO_PRENDA[i.status].tono} /></td>
+              <td className={td}>
+                {vista === "entregado" && i.deliveredAt ? (
+                  <>{formatDateTime(i.deliveredAt)}<span className="block text-xs text-ink-500">{entregadores.get(i.deliveredById ?? "") ?? ""}{i.pickedUpBy ? ` · recogió ${i.pickedUpBy}` : ""}</span></>
+                ) : (
+                  <span className="font-mono text-xs">{i.orderId.slice(-8).toUpperCase()}</span>
+                )}
+              </td>
+              {vista === "entregado" && (
+                <td className={td}>
+                  <form action={deshacerEntregaAction}>
+                    <input type="hidden" name="id" value={i.id} /><input type="hidden" name="vista" value={vista} /><input type="hidden" name="q" value={q} />
+                    <button className="text-xs text-ink-500 underline">Deshacer</button>
+                  </form>
+                </td>
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </Table>
+
+      {marcable && ropa.length + regalos.length > 0 && (
+        <div className="sticky bottom-4 mt-4 flex flex-wrap items-center gap-3 rounded-2xl bg-ink-950 p-4 text-white shadow-card">
+          <input name="pickedUpBy" form="entregar" placeholder="¿Lo recoge otra persona? Escribe su nombre" className="h-11 min-w-64 flex-1 rounded-lg border border-white/20 bg-ink-900 px-3 text-sm placeholder:text-ink-400" aria-label="Quién recoge" />
+          <button form="entregar" className="h-11 rounded-lg bg-brand-600 px-5 text-xs font-bold uppercase tracking-wide hover:bg-brand-700">Entregar lo marcado</button>
+        </div>
       )}
     </>
   );

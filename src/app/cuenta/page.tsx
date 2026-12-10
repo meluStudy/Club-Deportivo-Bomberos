@@ -14,7 +14,9 @@ import { cancelarDomiciliacionAction, domiciliarCuotaAction, pagarCuotaAction } 
 import { temporadaDeAlta } from "@/lib/socios";
 import { stripeEnabled } from "@/lib/stripe";
 import { cancelRegistrationAction } from "@/actions/events";
-import { elegirTallaRegaloAction, pedirCambioTallaAction } from "@/actions/cuenta-tienda";
+import { actualizarTallaAction, elegirTallaRegaloAction, pedirCambioTallaAction } from "@/actions/cuenta-tienda";
+import { TALLAS } from "@/lib/validators";
+import { contactosTienda } from "@/lib/avisos";
 import { Estado } from "@/components/shop/estado";
 import { ESTADO_PRENDA, ESTADO_REGALO, PRENDA_EN_CLUB, PRENDA_SIN_PEDIR } from "@/lib/estados-tienda";
 import { currentSeason, formatDate, formatPrice, sortVariants } from "@/lib/utils";
@@ -58,6 +60,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
     }),
     prisma.pickupSlot.findMany({ where: { date: { gte: hoy } }, orderBy: { date: "asc" }, take: 6 }),
   ]);
+  const responsables = await contactosTienda();
   const hayQueRecoger = ropa.some((i) => i.status === "LISTA") || regalo?.status === "LISTO";
   const season = currentSeason();
   const temporadaPago = temporadaDeAlta();
@@ -89,7 +92,8 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
         {sp.info === "inscripcion-cancelada" && <Alert>Inscripción cancelada.</Alert>}
         {sp.cancelado && <Alert tone="error">El pago se ha cancelado.</Alert>}
         {sp.error && <Alert tone="error">{sp.error}</Alert>}
-        {sp.info === "talla-regalo" && <Alert tone="success">Talla del regalo guardada.</Alert>}
+        {sp.info === "talla-regalo" && <Alert tone="success">Talla del regalo guardada (también en tu perfil).</Alert>}
+        {sp.info === "talla-perfil" && <Alert tone="success">Talla guardada. Es la que usaremos para tu regalo de socio.</Alert>}
         {sp.info === "talla-cambiada" && <Alert tone="success">Talla cambiada.</Alert>}
         {sp.info === "cambio-pedido" && <Alert tone="success">Hemos recibido tu petición de cambio de talla. La tienda la hará si hay stock y te avisaremos por correo.</Alert>}
       </div>
@@ -157,6 +161,18 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
               <div className="flex justify-between"><dt className="text-ink-500">Teléfono</dt><dd>{user.phone ?? "—"}</dd></div>
               <div className="flex justify-between"><dt className="text-ink-500">Perfil</dt><dd>{user.role === "ADMIN" ? "Administrador" : user.role === "SOCIO" ? "Socio" : "Participante"}</dd></div>
               <div className="flex justify-between"><dt className="text-ink-500">Bombero</dt><dd>{user.isFirefighter ? "Sí" : "No"}</dd></div>
+              <div className="flex items-center justify-between gap-3">
+                <dt className="text-ink-500">Talla</dt>
+                <dd>
+                  <form action={actualizarTallaAction} className="flex items-center gap-2">
+                    <select name="shirtSize" defaultValue={user.shirtSize ?? ""} className="h-9 rounded-lg border border-ink-200 px-2 text-sm font-semibold" aria-label="Tu talla">
+                      <option value="">Sin indicar</option>
+                      {TALLAS.map((t) => <option key={t} value={t}>{t}</option>)}
+                    </select>
+                    <button className="text-xs font-bold uppercase text-brand-700 underline">Guardar</button>
+                  </form>
+                </dd>
+              </div>
             </dl>
           </div>
 
@@ -185,6 +201,11 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
                 {regalo.variant && <span className="text-sm">Talla: <strong>{talla(regalo.variant)}</strong></span>}
                 {regalo.sizeChanges[0] && <Estado texto="Cambio de talla pendiente" tono="ambar" />}
               </div>
+              {regalo.status === "ENTREGADO" && regalo.deliveredAt && (
+                <p className="mt-3 text-sm text-emerald-800">
+                  Recogido el {formatDate(regalo.deliveredAt, { day: "numeric", month: "long", year: "numeric" })}{regalo.pickedUpBy ? ` por ${regalo.pickedUpBy}` : ""}.
+                </p>
+              )}
               {["SIN_TALLA", "PENDIENTE", "PEDIDO", "LISTO"].includes(regalo.status) && (
                 <p className="mt-3 text-sm text-ink-600">
                   {regalo.status === "SIN_TALLA" && regalo.campaign.sizeDeadline ? `Elige tu talla antes del ${formatDate(regalo.campaign.sizeDeadline)}. ` : ""}
@@ -219,6 +240,9 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
                         <Estado texto={ESTADO_PRENDA[i.status].cliente} tono={ESTADO_PRENDA[i.status].tono} />
                       </div>
                       {i.status === "RECHAZADA" && i.rejectReason && <p className="mt-1 text-sm text-ink-500">Motivo: {i.rejectReason}. Te devolvimos {formatPrice(i.refundedCents)}.</p>}
+                      {i.status === "ENTREGADA" && i.deliveredAt && (
+                        <p className="mt-1 text-sm text-emerald-800">Recogida el {formatDate(i.deliveredAt, { day: "numeric", month: "long" })}{i.pickedUpBy ? ` por ${i.pickedUpBy}` : ""}.</p>
+                      )}
                       {i.sizeChanges[0] && <p className="mt-1 text-sm text-amber-800">Has pedido cambio de talla: la tienda lo hará si hay stock.</p>}
                       {cambiable && !i.sizeChanges[0] && (
                         <details className="mt-2">
@@ -244,15 +268,36 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
           {hayQueRecoger && (
             <Reveal className="rounded-2xl bg-ink-950 p-6 text-white">
               <h2 className="mb-3 flex items-center gap-2 text-2xl font-bold uppercase"><Clock className="size-5 text-brand-500" /> Cuándo recogerlo</h2>
-              {horarios.length === 0 ? (
-                <p className="text-ink-300">El club publicará pronto los días y horas de recogida. Te avisaremos por correo.</p>
-              ) : (
+              {horarios.length > 0 && (
                 <ul className="space-y-1.5 text-sm">
                   {horarios.map((h) => (
                     <li key={h.id}><span className="font-semibold capitalize">{formatDate(h.date, { weekday: "long", day: "numeric", month: "long" })}</span>, de {h.startTime} a {h.endTime} · <span className="text-ink-300">{h.place}</span></li>
                   ))}
                 </ul>
               )}
+              {responsables.length > 0 && (
+                <>
+                  <p className={`${horarios.length ? "mt-5" : ""} mb-2 text-sm text-ink-300`}>Escribe a cualquiera de los responsables de tienda para quedar:</p>
+                  <ul className="grid gap-2 sm:grid-cols-2">
+                    {responsables.map((r) => {
+                      const tel = r.shopContactPhone?.replace(/[^\d+]/g, "");
+                      return (
+                        <li key={r.id} className="rounded-xl bg-white/5 p-3 text-sm">
+                          <p className="font-semibold">{r.name}</p>
+                          {r.shopContactPhone && (
+                            <p className="mt-0.5 flex flex-wrap gap-x-3">
+                              <a href={`tel:${tel}`} className="text-brand-400 underline">{r.shopContactPhone}</a>
+                              <a href={`https://wa.me/${tel?.replace(/^\+/, "").replace(/^(?=[67]\d{8}$)/, "34")}`} className="text-brand-400 underline" target="_blank" rel="noopener noreferrer">WhatsApp</a>
+                            </p>
+                          )}
+                          {r.shopContactNote && <p className="text-xs text-ink-400">{r.shopContactNote}</p>}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </>
+              )}
+              {horarios.length === 0 && responsables.length === 0 && <p className="text-ink-300">El club publicará pronto cómo y cuándo recogerlo. Te avisaremos por correo.</p>}
             </Reveal>
           )}
           <Reveal className="rounded-2xl border border-ink-100 p-6" delay={0.1}>

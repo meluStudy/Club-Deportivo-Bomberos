@@ -33,6 +33,7 @@ export async function elegirTallaRegaloAction(formData: FormData) {
       volver({ error: "El plazo para cambiar la talla del regalo ha terminado. Puedes pedir el cambio cuando lo recojas." }, "#regalo");
     }
     await prisma.giftAssignment.update({ where: { id }, data: { variantId, status: "PENDIENTE" } });
+    if (variante!.size) await prisma.user.update({ where: { id: user.id }, data: { shirtSize: variante!.size } });
     volver({ info: "talla-regalo" }, "#regalo");
   }
   if (g!.status === "PEDIDO") volver({ error: "Tu regalo ya está pedido al proveedor. Cuando llegue podrás pedir el cambio de talla." }, "#regalo");
@@ -76,4 +77,24 @@ async function solicitarCambio(data: { orderItemId?: string; giftAssignmentId?: 
     where: { status: "PENDIENTE", ...(data.orderItemId ? { orderItemId: data.orderItemId } : { giftAssignmentId: data.giftAssignmentId }) },
   });
   await prisma.sizeChangeRequest.create({ data });
+}
+
+/**
+ * Talla del perfil. Es la que se usa para el regalo anual: si el regalo aún no
+ * se ha pedido al proveedor, se actualiza también.
+ */
+export async function actualizarTallaAction(formData: FormData) {
+  const user = await requireUser();
+  const talla = str(formData, "shirtSize").toUpperCase();
+  if (talla && !/^[A-Z0-9]{1,5}$/.test(talla)) volver({ error: "Talla no válida." });
+  await prisma.user.update({ where: { id: user.id }, data: { shirtSize: talla || null } });
+  if (talla) {
+    const regalos = await prisma.giftAssignment.findMany({ where: { userId: user.id, status: { in: ["SIN_TALLA", "PENDIENTE"] } }, include: { campaign: true } });
+    for (const g of regalos) {
+      if (g.status === "PENDIENTE" && g.campaign.sizeDeadline && g.campaign.sizeDeadline < new Date()) continue;
+      const v = await prisma.productVariant.findFirst({ where: { productId: g.campaign.productId, size: { equals: talla, mode: "insensitive" } } });
+      if (v) await prisma.giftAssignment.update({ where: { id: g.id }, data: { variantId: v.id, status: "PENDIENTE" } });
+    }
+  }
+  volver({ info: "talla-perfil" });
 }

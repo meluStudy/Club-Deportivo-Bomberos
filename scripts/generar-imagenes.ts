@@ -12,16 +12,17 @@ const RED = "#e10600", INK = "#0b0b0d";
 
 // Cada sección con su pictograma, su ángulo de banda y su color de apoyo
 const SECCIONES: Record<string, { pic: string; tono: string; giro: number }> = {
-  atletismo: { pic: "atletismo", tono: "#7a0d0a", giro: -12 },
-  futbol: { pic: "futbol", tono: "#123", giro: 8 },
-  rugby: { pic: "rugby", tono: "#5d0c0a", giro: -6 },
   ciclismo: { pic: "ciclismo", tono: "#1a1a4a", giro: 10 },
-  natacion: { pic: "natacion", tono: "#0d1b4a", giro: -8 },
-  triatlon: { pic: "triatlon", tono: "#3a0a0a", giro: 12 },
-  montana: { pic: "montana", tono: "#14203a", giro: -10 },
-  padel: { pic: "padel", tono: "#4a0c0a", giro: 6 },
   baloncesto: { pic: "baloncesto", tono: "#3d1a06", giro: -14 },
+  futbol: { pic: "futbol", tono: "#123", giro: 8 },
   crossfit: { pic: "crossfit", tono: "#25252e", giro: 9 },
+  atletismo: { pic: "atletismo", tono: "#7a0d0a", giro: -12 },
+  "carreras-verticales": { pic: "carreras-verticales", tono: "#3a0a0a", giro: 12 },
+  golf: { pic: "golf", tono: "#0f2a1c", giro: -8 },
+  "futbol-sala": { pic: "futbol-sala", tono: "#0d1b4a", giro: 7 },
+  montana: { pic: "montana", tono: "#14203a", giro: -10 },
+  fronton: { pic: "fronton", tono: "#5d0c0a", giro: -6 },
+  padel: { pic: "padel", tono: "#4a0c0a", giro: 6 },
 };
 
 const tramas = `
@@ -107,21 +108,18 @@ salida("public/images/hero.svg", lienzoOscuro({ w: 1920, h: 1080, pic: "club", t
 // ── Noticias y eventos (16:10) ──
 const NOTICIAS: Record<string, string> = {
   "campeonato-espana-bomberos-atletismo": "atletismo",
-  "torneo-rugby-bomberos-madrid-2026": "rugby",
   "nueva-equipacion-oficial-2026": "club",
   "asamblea-general-ordinaria": "club",
   "ciclismo-quebrantahuesos": "ciclismo",
-  "escuela-natacion-aguas-abiertas": "natacion",
   "torneo-benefico-futbol-fundacion": "futbol",
   "firefighter-challenge-madrid": "crossfit",
 };
 Object.entries(NOTICIAS).forEach(([slug, pic], i) => {
-  const cfg = Object.values(SECCIONES)[i % 10];
+  const cfg = Object.values(SECCIONES)[i % Object.keys(SECCIONES).length];
   salida(`public/images/news/${slug}.svg`, lienzoOscuro({ w: 1200, h: 750, pic, tono: cfg.tono, giro: cfg.giro, semilla: i }));
 });
 
 const EVENTOS: Record<string, string> = {
-  "torneo-rugby-bomberos-madrid": "rugby",
   "carrera-popular-bomberos-madrid": "atletismo",
   "travesia-sierra-guadarrama": "montana",
   "marcha-ciclista-bomberos": "ciclismo",
@@ -141,7 +139,6 @@ const PRODUCTOS: Record<string, string> = {
   "gorra-club": "gorra",
   "maillot-ciclismo": "maillot",
   "bolsa-deporte": "bolsa",
-  "camiseta-rugby": "camiseta",
   "botella-termica": "botella",
 };
 Object.entries(PRODUCTOS).forEach(([slug, prenda], i) =>

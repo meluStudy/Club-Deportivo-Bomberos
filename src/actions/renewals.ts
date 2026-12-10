@@ -48,7 +48,7 @@ Tu cuota de socio del ${site.name} corresponde a la temporada ${temporadaOrigen}
 
 Tu número de socio es el ${m.memberNumber} y tu modalidad actual es "${m.plan.name}" (${formatPrice(m.plan.priceCents)} al año). Puedes mantenerla o cambiarla al renovar.
 
-Renovar te da acceso a las diez secciones deportivas, al seguro deportivo y a los precios reducidos en la tienda y en los eventos del club.`,
+Renovar te da acceso a todas las secciones deportivas, al seguro deportivo y a los precios reducidos en la tienda y en los eventos del club.`,
       action: { label: `Renovar la temporada ${siguiente}`, url: `${site.url}/cuenta` },
       meta: { membershipId: m.id, userId: m.userId, temporada: siguiente },
     });

@@ -28,7 +28,7 @@ export function StructuredData() {
     },
     geo: { "@type": "GeoCoordinates", latitude: site.address.lat, longitude: site.address.lng },
     sameAs: Object.values(site.social),
-    sport: ["Atletismo", "Fútbol", "Rugby", "Ciclismo", "Natación", "Triatlón", "Montañismo", "Pádel", "Baloncesto"],
+    sport: ["Ciclismo", "Baloncesto", "Fútbol", "CrossFit", "Atletismo", "Carreras verticales", "Golf", "Fútbol sala", "Montañismo", "Frontón", "Pádel"],
   };
   const website = {
     "@context": "https://schema.org",

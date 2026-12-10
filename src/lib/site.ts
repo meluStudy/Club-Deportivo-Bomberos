@@ -25,7 +25,7 @@ export const site = {
   /** Denominación oficial inscrita en el registro de entidades deportivas. */
   legalName: "Club Agrupación Deportiva Atlética Bomberos de Madrid",
   description:
-    "Club Agrupación Deportiva Atlética Bomberos de Madrid. Atletismo, fútbol, rugby, ciclismo, natación y muchas más secciones. Noticias, eventos, tienda oficial y área de socios.",
+    "Club Agrupación Deportiva Atlética Bomberos de Madrid. Ciclismo, atletismo, fútbol, montaña, pádel y muchas más secciones. Noticias, eventos, tienda oficial y área de socios.",
   url: direccionWeb(),
   email: "info@clubdeportivobomberos.es",
   address: {

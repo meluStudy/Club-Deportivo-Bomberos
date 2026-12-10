@@ -17,7 +17,8 @@ export const getPosts = (opts: { take?: number; featured?: boolean; sectionSlug?
     where: {
       publishedAt: { lte: new Date() },
       ...(opts.featured ? { featured: true } : {}),
-      ...(opts.sectionSlug ? { section: { slug: opts.sectionSlug } } : {}),
+      // «club» son las noticias generales, sin sección
+      ...(opts.sectionSlug === "club" ? { sectionId: null } : opts.sectionSlug ? { section: { slug: opts.sectionSlug } } : {}),
     },
     orderBy: { publishedAt: "desc" },
     take: opts.take,

@@ -39,6 +39,9 @@ model User {
   managedSection   Section? @relation("SectionManagers", fields: [managedSectionId], references: [id], onDelete: SetNull)
   // Responsable de tienda: entrega ropa y regalos, y ve las listas de la tienda
   shopManager   Boolean  @default(false)
+  // Contacto que ven los socios para quedar con el responsable de tienda
+  shopContactPhone String?
+  shopContactNote  String?
   // Cliente y suscripción anual de la cuota en Stripe (solo socios que pagan con tarjeta)
   stripeCustomerId     String? @unique
   stripeSubscriptionId String? @unique
@@ -389,6 +392,7 @@ model OrderItem {
   readyAt         DateTime?
   deliveredAt     DateTime?
   deliveredById   String?
+  pickedUpBy      String?         // quién la recogió, si no fue el titular
 
   sizeChanges SizeChangeRequest[]
 
@@ -534,6 +538,7 @@ model GiftAssignment {
   readyAt         DateTime?
   deliveredAt     DateTime?
   deliveredById   String?
+  pickedUpBy      String?        // quién lo recogió, si no fue el socio
   remindersSent   Int            @default(0)
   lastReminderAt  DateTime?
   createdAt       DateTime       @default(now())
@@ -578,6 +583,7 @@ model Payment {
   feeCents     Int           @default(0) // gastos de gestión
   refundedCents Int          @default(0)
   paymentIntentId String?    // para poder reembolsar en Stripe
+  stripeAccount String?      // cuenta de Stripe que cobró: cuotas, eventos o ropa
   currency     String        @default("eur")
   status       PaymentStatus @default(PENDING)
   provider     String        @default("stripe") // stripe | demo

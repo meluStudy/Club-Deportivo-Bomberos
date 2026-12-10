@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 1200" width="900" height="1200">
+<defs>
+  <linearGradient id="fondo" x1="0.1" y1="0" x2="0.7" y2="1">
+    <stop offset="0" stop-color="#5d0c0a"/><stop offset="0.5" stop-color="#16161b"/><stop offset="1" stop-color="#0b0b0d"/>
+  </linearGradient>
+  <linearGradient id="banda" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0" stop-color="#e10600"/><stop offset="1" stop-color="#8c0f0b"/>
+  </linearGradient>
+  <radialGradient id="halo"><stop offset="0" stop-color="#e10600" stop-opacity="0.42"/><stop offset="1" stop-color="#e10600" stop-opacity="0"/></radialGradient>
+  <linearGradient id="sombra" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#0b0b0d" stop-opacity="0"/><stop offset="1" stop-color="#0b0b0d" stop-opacity="0.92"/>
+  </linearGradient>
+  
+<pattern id="rayas" width="26" height="26" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+  <rect width="4" height="26" fill="rgba(255,255,255,0.05)"/>
+</pattern>
+<pattern id="puntos" width="18" height="18" patternUnits="userSpaceOnUse">
+  <circle cx="3" cy="3" r="2.1" fill="rgba(255,255,255,0.09)"/>
+</pattern>
+</defs>
+<rect width="900" height="1200" fill="url(#fondo)"/>
+<circle cx="738" cy="168.00000000000003" r="480" fill="url(#halo)"/>
+<rect width="900" height="1200" fill="url(#puntos)"/>
+<g opacity="0.16" transform="translate(162 84.00000000000006) scale(6.48)"><path d="M16 12 L16 88" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><path d="M16 66 L28 66" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="46" cy="32" r="7.5" fill="#ffffff"/><path d="M34 40 L26 46" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M30 30 L22 30" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><ellipse cx="64" cy="58" rx="11" ry="17" fill="none" stroke="#ffffff" stroke-width="6" transform="rotate(-35 64 58)"/><path d="M72 71 L84 88" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></g>
+<g transform="rotate(-6 450 672.0000000000001)">
+  <rect x="-225" y="672.0000000000001" width="1350" height="120" fill="url(#banda)" opacity="0.9"/>
+  <rect x="-225" y="834.0000000000001" width="1350" height="21.599999999999998" fill="#e10600" opacity="0.7"/>
+</g>
+<rect width="900" height="1200" fill="url(#rayas)"/>
+<g opacity="0.9" transform="translate(54 72) scale(1.35)"><path d="M16 12 L16 88" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><path d="M16 66 L28 66" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="46" cy="32" r="7.5" fill="#ffffff"/><path d="M34 40 L26 46" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M30 30 L22 30" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><ellipse cx="64" cy="58" rx="11" ry="17" fill="none" stroke="#ffffff" stroke-width="6" transform="rotate(-35 64 58)"/><path d="M72 71 L84 88" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></g>
+<rect x="0" y="660" width="900" height="540" fill="url(#sombra)"/>
+</svg>

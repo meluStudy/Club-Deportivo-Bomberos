@@ -108,7 +108,8 @@ export default async function AdminMembers({ searchParams }: { searchParams: Pro
           <form action={importarSociosAction} className="grid gap-4 sm:grid-cols-2">
             <p className="text-sm text-ink-600 sm:col-span-2">
               Guarda la lista de Excel como «CSV (delimitado por punto y coma)». Columnas reconocidas: nombre, apellidos, email, dni, teléfono, fecha de nacimiento,
-              número de socio, modalidad, bombero y talla. Solo son obligatorias <strong>nombre</strong> y <strong>email</strong>.{" "}
+              número de socio, modalidad, bombero, talla y perfil. Solo son obligatorias <strong>nombre</strong> y <strong>email</strong>. En «perfil» se puede
+              poner <em>administrador</em>, <em>tienda</em> y/o la sección que dirige (por ejemplo «tienda, montaña»).{" "}
               <a href="/plantillas/plantilla-socios.csv" className="font-semibold text-brand-700 underline" download>Descargar plantilla</a>. Si ya existe la cuenta, se actualizan sus datos; si no, se crea.
             </p>
             <Field label="Archivo CSV" name="archivo"><input id="archivo" name="archivo" type="file" accept=".csv,text/csv" required className={`${inputClass} pt-2`} /></Field>
@@ -196,7 +197,7 @@ export default async function AdminMembers({ searchParams }: { searchParams: Pro
                 {u.stripeSubscriptionId && <Badge tone="dark" className="ml-2">Renueva con tarjeta</Badge>}
                 {u.invitePending && <span className="block text-xs text-amber-700">Bienvenida pendiente de enviar</span>}
               </td>
-              <td className={td}><span className="block">{u.email}</span><span className="text-ink-500">{[u.phone, u.dni].filter(Boolean).join(" · ")}</span></td>
+              <td className={td}><span className="block">{u.email}</span><span className="text-ink-500">{[u.phone, u.dni, u.shirtSize && `talla ${u.shirtSize}`].filter(Boolean).join(" · ")}</span></td>
               <td className={td}>
                 {alDia ? (
                   <>

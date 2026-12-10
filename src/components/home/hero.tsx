@@ -9,7 +9,7 @@ import { Container } from "@/components/ui/container";
 import { SUAVE } from "@/components/ui/reveal";
 
 const cifras = [
-  { valor: 10, etiqueta: "Secciones deportivas" },
+  { valor: 11, etiqueta: "Secciones deportivas" },
   { valor: 850, prefijo: "+", etiqueta: "Socios y socias" },
   { valor: 1985, etiqueta: "Año de fundación", sinAnimar: true },
   { valor: 40, prefijo: "+", etiqueta: "Eventos al año" },
@@ -128,7 +128,7 @@ export function Hero() {
             transition={{ delay: 0.78, duration: 0.6, ease: SUAVE }}
             className="mt-6 max-w-xl text-lg text-ink-200 sm:text-xl"
           >
-            Diez secciones deportivas abiertas a los bomberos del Ayuntamiento de Madrid, a sus familias y a quien quiera entrenar con nosotros.
+            Once secciones deportivas abiertas a los bomberos del Ayuntamiento de Madrid, a sus familias y a quien quiera entrenar con nosotros.
           </motion.p>
 
           <motion.div

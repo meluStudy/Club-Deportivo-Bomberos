@@ -22,9 +22,9 @@
 <circle cx="1312" cy="140" r="640" fill="url(#halo)"/>
 <rect width="1600" height="1000" fill="url(#puntos)"/>
 <g opacity="0.16" transform="translate(504 -20) scale(7.2)"><circle cx="60" cy="17" r="8.5" fill="#ffffff"/><path d="M54 30 L44 48" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><path d="M55 33 L72 41" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><path d="M51 28 L33 21" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><path d="M44 48 L56 71" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><path d="M44 48 L25 55" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></g>
-<g transform="rotate(-12 800 560)">
-  <rect x="-400" y="560" width="2400" height="100" fill="url(#banda)" opacity="0.9"/>
-  <rect x="-400" y="695" width="2400" height="18" fill="#e10600" opacity="0.7"/>
+<g transform="rotate(-12 800 660)">
+  <rect x="-400" y="660" width="2400" height="100" fill="url(#banda)" opacity="0.9"/>
+  <rect x="-400" y="795" width="2400" height="18" fill="#e10600" opacity="0.7"/>
 </g>
 <rect width="1600" height="1000" fill="url(#rayas)"/>
 <g opacity="0.9" transform="translate(96 60) scale(1.5)"><circle cx="60" cy="17" r="8.5" fill="#ffffff"/><path d="M54 30 L44 48" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><path d="M55 33 L72 41" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><path d="M51 28 L33 21" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><path d="M44 48 L56 71" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><path d="M44 48 L25 55" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></g>

@@ -6,7 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { requireAdmin, requireTienda } from "@/lib/auth";
 import { reembolsar } from "@/lib/payments";
 import { gastosProporcionales } from "@/lib/gastos";
-import { avisarCambioTalla, avisarListoParaRecoger, avisarRechazo } from "@/lib/avisos";
+import { avisarCambioTalla, avisarEntrega, avisarListoParaRecoger, avisarRechazo } from "@/lib/avisos";
 import { nombrePrenda, regalosRecibidos } from "@/lib/regalos";
 import { MOTIVOS_RECHAZO } from "@/lib/estados-tienda";
 
@@ -191,18 +191,51 @@ export async function devolverAPedirAction(formData: FormData) {
 
 // ─── Entregas ───
 
-export async function entregarPrendaAction(formData: FormData) {
+/**
+ * Entrega en el mostrador de una o varias prendas y regalos (alguien puede
+ * recoger lo de varias personas). Cada titular recibe un correo con la entrega.
+ */
+export async function entregarAction(formData: FormData) {
   const staff = await requireTienda();
-  const id = str(formData, "id");
-  await prisma.orderItem.updateMany({ where: { id, status: "LISTA" }, data: { status: "ENTREGADA", deliveredAt: new Date(), deliveredById: staff.id } });
-  volver("/admin/tienda/entregas", { vista: str(formData, "vista") || "ropa", entregado: 1, q: str(formData, "q") });
+  const prendas = formData.getAll("prenda").map(String);
+  const regalosIds = formData.getAll("regalo").map(String);
+  const pickedUpBy = str(formData, "pickedUpBy").slice(0, 120) || null;
+  const ahora = new Date();
+  const vista = str(formData, "vista") || (regalosIds.length && !prendas.length ? "regalos" : "ropa");
+  if (!prendas.length && !regalosIds.length) volver("/admin/tienda/entregas", { vista, q: str(formData, "q"), error: "Marca lo que vas a entregar." });
+
+  const items = await prisma.orderItem.findMany({ where: { id: { in: prendas }, status: "LISTA" }, include: { order: true } });
+  const regalos = await prisma.giftAssignment.findMany({
+    where: { id: { in: regalosIds }, status: "LISTO" },
+    include: { user: true, variant: true, campaign: { include: { product: true } } },
+  });
+  await prisma.$transaction([
+    prisma.orderItem.updateMany({ where: { id: { in: items.map((i) => i.id) } }, data: { status: "ENTREGADA", deliveredAt: ahora, deliveredById: staff.id, pickedUpBy } }),
+    prisma.giftAssignment.updateMany({ where: { id: { in: regalos.map((g) => g.id) } }, data: { status: "ENTREGADO", deliveredAt: ahora, deliveredById: staff.id, pickedUpBy } }),
+  ]);
+
+  // Un correo por titular y tipo
+  const porTitular = new Map<string, { email: string; nombre: string; prendas: string[]; esRegalo: boolean }>();
+  for (const it of items) {
+    const k = `ropa:${it.order.email}`;
+    const t = porTitular.get(k) ?? { email: it.order.email, nombre: it.order.fullName, prendas: [], esRegalo: false };
+    t.prendas.push(etiquetaPrenda(it));
+    porTitular.set(k, t);
+  }
+  for (const g of regalos) porTitular.set(`regalo:${g.user.email}`, { email: g.user.email, nombre: g.user.name, prendas: [nombrePrenda(g.campaign.product.name, g.variant)], esRegalo: true });
+  for (const t of porTitular.values()) await avisarEntrega({ ...t, pickedUpBy, entregadoPor: staff.name });
+
+  volver("/admin/tienda/entregas", { vista, entregado: items.length + regalos.length, q: str(formData, "q") });
 }
 
-export async function entregarRegaloAction(formData: FormData) {
+/** Contacto del responsable de tienda que ven los socios para quedar con él. */
+export async function guardarContactoTiendaAction(formData: FormData) {
   const staff = await requireTienda();
-  const id = str(formData, "id");
-  await prisma.giftAssignment.updateMany({ where: { id, status: "LISTO" }, data: { status: "ENTREGADO", deliveredAt: new Date(), deliveredById: staff.id } });
-  volver("/admin/tienda/entregas", { vista: "regalos", entregado: 1, q: str(formData, "q") });
+  await prisma.user.update({
+    where: { id: staff.id },
+    data: { shopContactPhone: str(formData, "phone").slice(0, 30) || null, shopContactNote: str(formData, "note").slice(0, 160) || null },
+  });
+  volver("/admin/tienda/entregas", { contacto: 1 });
 }
 
 /** Por si se marca una entrega por error. */
@@ -210,9 +243,9 @@ export async function deshacerEntregaAction(formData: FormData) {
   await requireTienda();
   const id = str(formData, "id");
   if (str(formData, "tipo") === "regalo") {
-    await prisma.giftAssignment.updateMany({ where: { id, status: "ENTREGADO" }, data: { status: "LISTO", deliveredAt: null, deliveredById: null } });
+    await prisma.giftAssignment.updateMany({ where: { id, status: "ENTREGADO" }, data: { status: "LISTO", deliveredAt: null, deliveredById: null, pickedUpBy: null } });
   } else {
-    await prisma.orderItem.updateMany({ where: { id, status: "ENTREGADA" }, data: { status: "LISTA", deliveredAt: null, deliveredById: null } });
+    await prisma.orderItem.updateMany({ where: { id, status: "ENTREGADA" }, data: { status: "LISTA", deliveredAt: null, deliveredById: null, pickedUpBy: null } });
   }
   volver("/admin/tienda/entregas", { vista: str(formData, "vista") || "ropa", q: str(formData, "q") });
 }

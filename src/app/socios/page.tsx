@@ -15,7 +15,7 @@ export const metadata: Metadata = { title: "Hazte socio", description: "Únete a
 export const dynamic = "force-dynamic";
 
 const perks = [
-  { icon: Trophy, title: "Todas las secciones", desc: "Entrena en cualquiera de las diez secciones deportivas del club." },
+  { icon: Trophy, title: "Todas las secciones", desc: "Entrena en cualquiera de las secciones deportivas del club." },
   { icon: ShieldCheck, title: "Seguro deportivo", desc: "Cobertura federada en entrenamientos y competiciones." },
   { icon: Percent, title: "Descuentos", desc: "15% en tienda oficial y precio reducido en todos los eventos." },
   { icon: Users, title: "Voz y voto", desc: "Participa en la asamblea general y en la vida del club." },

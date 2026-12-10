@@ -67,8 +67,8 @@ export default async function HomePage() {
           <SectionHeading
             light
             eyebrow="Secciones"
-            title="Un club, diez deportes"
-            description="Desde el atletismo hasta el rugby: elige tu sección y entrena con tus compañeros."
+            title="Un club, once deportes"
+            description="Del ciclismo al frontón: elige tu sección y entrena con tus compañeros."
             action={
               <ButtonLink href="/secciones" variant="outline-light" size="sm">
                 Todas las secciones <ArrowRight className="size-4" />
@@ -121,7 +121,7 @@ export default async function HomePage() {
               gestiona íntegramente desde esta web.
             </p>
             <ul className="mt-6 space-y-2">
-              {["Entrena en cualquiera de las 10 secciones", "Descuento en tienda oficial y eventos", "Seguro deportivo federado incluido", "Voto en la asamblea general"].map((b) => (
+              {["Entrena en cualquiera de las secciones", "Descuento en tienda oficial y eventos", "Seguro deportivo federado incluido", "Voto en la asamblea general"].map((b) => (
                 <li key={b} className="flex items-center gap-3">
                   <span className="flex size-6 items-center justify-center rounded-full bg-white text-brand-600">
                     <Check className="size-4" strokeWidth={3} />

@@ -164,10 +164,13 @@ AUTH_SECRET="…"                         # distinto en cada entorno
 NEXT_PUBLIC_SITE_URL="https://clubdeportivobomberos.es"
 UPLOADS_DIR="/datos/uploads"
 
-# Stripe: claves de prueba en test, reales en producción
-STRIPE_SECRET_KEY="sk_…"
-NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY="pk_…"
-STRIPE_WEBHOOK_SECRET="whsec_…"
+# Stripe: una cuenta por concepto (sección 4.5). Claves de prueba en test, reales en producción
+STRIPE_SECRET_KEY_CUOTAS="sk_…"
+STRIPE_WEBHOOK_SECRET_CUOTAS="whsec_…"
+STRIPE_SECRET_KEY_EVENTOS="sk_…"
+STRIPE_WEBHOOK_SECRET_EVENTOS="whsec_…"
+STRIPE_SECRET_KEY_ROPA="sk_…"
+STRIPE_WEBHOOK_SECRET_ROPA="whsec_…"
 
 # Tarea diaria (sección 4.6)
 CRON_SECRET="…"                         # openssl rand -hex 24, distinta en cada entorno
@@ -192,8 +195,17 @@ el de pruebas, quedarían expuestas las sesiones de producción.
 
 ### 4.5. Stripe
 
-**Abrir la cuenta.** En [dashboard.stripe.com](https://dashboard.stripe.com) se
-crea la cuenta a nombre de la entidad: tipo *organización sin ánimo de lucro*,
+**Tres cuentas, una por concepto.** El club cobra en tres cuentas bancarias:
+cuotas, eventos y ropa. En Stripe cada cuenta solo ingresa en un IBAN, así que se
+crean **tres cuentas de Stripe** de la misma entidad, cada una con su IBAN (desde
+el selector de cuentas, arriba a la izquierda: *Nueva cuenta*). La web cobra cada
+pago en la que le toca: las cuotas (altas y renovaciones de enero) en la de
+cuotas, las inscripciones en la de eventos y la tienda en la de ropa. Los
+reembolsos salen de la misma cuenta que cobró. Si al principio solo hay una, basta
+con `STRIPE_SECRET_KEY` y `STRIPE_WEBHOOK_SECRET`: todo se cobra en ella.
+
+**Abrir cada cuenta.** En [dashboard.stripe.com](https://dashboard.stripe.com) se
+crea a nombre de la entidad: tipo *organización sin ánimo de lucro*,
 denominación **Club Agrupación Deportiva Atlética Bomberos de Madrid**, CIF
 **G-79411666** y domicilio del club. Stripe pide además los datos y el DNI de
 un representante (presidente o persona autorizada por la Junta) y el **IBAN de
@@ -201,12 +213,13 @@ la cuenta bancaria del club**, que es donde ingresa los cobros (los pagos llegan
 a esa cuenta cada pocos días). Mientras se revisa la documentación se puede
 trabajar con las claves de prueba (`sk_test_…`).
 
-**Claves.** En *Desarrolladores → Claves de API*: la secreta va en
-`STRIPE_SECRET_KEY` y la publicable en `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`.
+**Claves.** En cada cuenta, *Desarrolladores → Claves de API*: la secreta va en
+`STRIPE_SECRET_KEY_CUOTAS`, `STRIPE_SECRET_KEY_EVENTOS` o `STRIPE_SECRET_KEY_ROPA`.
 Claves de prueba en el entorno de pruebas y reales en producción.
 
-**Webhook.** En *Desarrolladores → Webhooks*, un endpoint por entorno:
-`https://<dominio>/api/webhooks/stripe`, con estos eventos:
+**Webhook.** En cada cuenta, *Desarrolladores → Webhooks*, un endpoint a su
+dirección: `https://<dominio>/api/webhooks/stripe/cuotas`, `…/eventos` o
+`…/ropa`, con estos eventos:
 
 - `checkout.session.completed`
 - `checkout.session.async_payment_succeeded`
@@ -216,10 +229,11 @@ Claves de prueba en el entorno de pruebas y reales en producción.
 - `invoice.payment_failed` (aviso al socio si no se puede cobrar)
 - `customer.subscription.deleted`
 
-Su «secreto de firma» va en `STRIPE_WEBHOOK_SECRET`.
+Su «secreto de firma» va en `STRIPE_WEBHOOK_SECRET_CUOTAS`, `…_EVENTOS` o `…_ROPA`.
 
-**Reintentos.** En *Configuración → Facturación → Suscripciones y correos*,
-activa los reintentos automáticos de los cobros fallidos (Smart Retries).
+**Reintentos.** En la cuenta de cuotas, *Configuración → Facturación →
+Suscripciones y correos*, activa los reintentos automáticos de los cobros
+fallidos (Smart Retries).
 
 **Gastos de gestión.** Cada pago suma la comisión de Stripe como «Gastos de
 gestión», para que al club le llegue el importe íntegro. Si la tarifa del club
@@ -242,17 +256,24 @@ al día sin repetir nada.
 
 ### 4.7. Primer arranque
 
-Con la aplicación desplegada, desde la consola que ofrece Coolify:
+En la **web real** no se cargan datos de ejemplo. Desde la consola de Coolify,
+una sola vez:
 
 ```bash
-npm run db:seed     # crea el administrador, las secciones y los datos de ejemplo
+ADMIN_EMAIL="correo@del-administrador" ADMIN_PASSWORD="una-contraseña-larga" ADMIN_NAME="Kiko" npm run db:seed:produccion
 ```
 
-En producción, ejecútalo una sola vez. Después:
+Crea el primer administrador, las 11 secciones con sus responsables y las
+modalidades de cuota (revisa los precios antes de abrir las altas). Después,
+desde el panel:
 
-1. Entra con el administrador y **cambia la contraseña**.
-2. Borra desde el panel los usuarios de ejemplo (`socio@demo.es`,
-   `participante@demo.es`, `ciclismo@demo.es`).
+1. *Socios → Importar la lista*: el Excel de socios al corriente, con la talla y
+   la columna «perfil» (administrador, tienda o la sección que dirige cada uno).
+2. *Tienda*: los productos con su precio de socio y de no socio.
+3. *Regalo anual*: la prenda y las fechas.
+
+En la **web de pruebas** se puede usar `npm run db:seed`, que añade las cuentas
+y contenidos de ejemplo de la demo.
 
 ---
 

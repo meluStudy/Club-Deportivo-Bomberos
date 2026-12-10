@@ -6,7 +6,7 @@
 <rect width="900" height="900" fill="url(#f)"/>
 <rect width="900" height="900" fill="url(#p)"/>
 <circle cx="450" cy="468" r="297" fill="#ffffff" opacity="0.85"/>
-<circle cx="450" cy="468" r="297" fill="none" stroke="#e10600" stroke-width="5.4" opacity="0.22"/>
-<g opacity="0.92" transform="translate(171 180) scale(5.58)"><path d="M38 30 L38 20 L62 20 L62 30 Q72 36 72 48 L72 82 Q72 88 66 88 L34 88 Q28 88 28 82 L28 48 Q28 36 38 30 Z" fill="none" stroke="#e10600" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M28 52 L72 52" fill="none" stroke="#e10600" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M42 14 L58 14 L58 20 L42 20 Z" fill="none" stroke="#e10600" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></g>
+<circle cx="450" cy="468" r="297" fill="none" stroke="#0b0b0d" stroke-width="5.4" opacity="0.22"/>
+<g opacity="0.92" transform="translate(171 180) scale(5.58)"><path d="M38 30 L38 20 L62 20 L62 30 Q72 36 72 48 L72 82 Q72 88 66 88 L34 88 Q28 88 28 82 L28 48 Q28 36 38 30 Z" fill="none" stroke="#0b0b0d" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M28 52 L72 52" fill="none" stroke="#0b0b0d" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M42 14 L58 14 L58 20 L42 20 Z" fill="none" stroke="#0b0b0d" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></g>
 <rect x="0" y="882" width="900" height="18" fill="#e10600"/>
 </svg>

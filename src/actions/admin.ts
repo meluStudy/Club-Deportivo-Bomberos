@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { canManageSection, isAdmin, requireAdmin, requireStaff } from "@/lib/auth";
+import { isAdmin, requireAdmin, requireStaff } from "@/lib/auth";
 import { slugify } from "@/lib/utils";
 
 const str = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
@@ -83,15 +83,25 @@ export async function updateOrderStatusAction(formData: FormData) {
 }
 
 // ─── Noticias ───
+/**
+ * Noticias: el administrador publica en cualquier sección o como noticia general
+ * del club; los responsables de sección, en la suya o como general; los de
+ * tienda, como generales. Cada uno edita lo suyo.
+ */
+const puedePublicarEn = (staff: Awaited<ReturnType<typeof requireStaff>>, sectionId: string | null) =>
+  isAdmin(staff) || sectionId === null || sectionId === staff.managedSectionId;
+const puedeEditar = (staff: Awaited<ReturnType<typeof requireStaff>>, post: { sectionId: string | null; authorId: string | null }) =>
+  isAdmin(staff) || post.authorId === staff.id || (Boolean(post.sectionId) && post.sectionId === staff.managedSectionId);
+
 export async function upsertPostAction(formData: FormData) {
   const admin = await requireStaff();
   const id = str(formData, "id");
   const title = str(formData, "title");
-  const sectionId = isAdmin(admin) ? str(formData, "sectionId") || null : admin.managedSectionId;
-  if (!canManageSection(admin, sectionId)) return;
+  const sectionId = str(formData, "sectionId") || null;
+  if (!puedePublicarEn(admin, sectionId)) return;
   if (id) {
     const current = await prisma.post.findUnique({ where: { id } });
-    if (!current || !canManageSection(admin, current.sectionId)) return;
+    if (!current || !puedeEditar(admin, current)) return;
   }
   const data = {
     title,
@@ -102,19 +112,18 @@ export async function upsertPostAction(formData: FormData) {
     sectionId,
     featured: formData.get("featured") === "on",
     publishedAt: formData.get("published") === "on" ? new Date() : null,
-    authorId: admin.id,
   };
   if (id) {
     const existing = await prisma.post.findUnique({ where: { id } });
     await prisma.post.update({ where: { id }, data: { ...data, publishedAt: data.publishedAt ? existing?.publishedAt ?? data.publishedAt : null } });
-  } else await prisma.post.create({ data });
+  } else await prisma.post.create({ data: { ...data, authorId: admin.id } });
   refresh();
 }
 
 export async function deletePostAction(formData: FormData) {
   const staff = await requireStaff();
   const post = await prisma.post.findUnique({ where: { id: str(formData, "id") } });
-  if (!post || !canManageSection(staff, post.sectionId)) return;
+  if (!post || !puedeEditar(staff, post)) return;
   await prisma.post.delete({ where: { id: post.id } });
   refresh();
 }

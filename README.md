@@ -43,7 +43,7 @@ Otros comandos: `npm run build`, `npm run lint`, `npm run typecheck`, `npm run i
 | Ruta | Contenido |
 | --- | --- |
 | `/` | Hero animado, últimas noticias, secciones, próximos eventos, cuotas de socio y productos destacados |
-| `/secciones`, `/secciones/[slug]` | Las 10 secciones (atletismo, fútbol, rugby, ciclismo, natación, triatlón, montaña, pádel, baloncesto, CrossFit) con horarios, técnico, noticias y eventos propios |
+| `/secciones`, `/secciones/[slug]` | Las 11 secciones (ciclismo, baloncesto, fútbol, CrossFit, atletismo, carreras verticales y TCA, golf, fútbol sala, montaña, frontón y pádel) con horarios, técnico, noticias y eventos propios |
 | `/actualidad`, `/actualidad/[slug]` | Noticias con filtro por sección |
 | `/eventos` | Calendario con plazas, precio general y de socio |
 | `/nombre-evento`, `/nombre-evento/etapas`… | **Microweb de cada evento** con pestañas Inicio, Presentación, Alojamiento, Programa, Etapas (GPX, mapa y perfil), Inscripciones y Contacto. Las pestañas vacías no se muestran |

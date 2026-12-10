@@ -22,9 +22,9 @@
 <circle cx="738" cy="168.00000000000003" r="480" fill="url(#halo)"/>
 <rect width="900" height="1200" fill="url(#puntos)"/>
 <g opacity="0.16" transform="translate(162 84.00000000000006) scale(6.48)"><circle cx="60" cy="17" r="8.5" fill="#ffffff"/><path d="M54 30 L44 48" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><path d="M55 33 L72 41" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><path d="M51 28 L33 21" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><path d="M44 48 L56 71" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><path d="M44 48 L25 55" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></g>
-<g transform="rotate(-12 450 672.0000000000001)">
-  <rect x="-225" y="672.0000000000001" width="1350" height="120" fill="url(#banda)" opacity="0.9"/>
-  <rect x="-225" y="834.0000000000001" width="1350" height="21.599999999999998" fill="#e10600" opacity="0.7"/>
+<g transform="rotate(-12 450 732.0000000000001)">
+  <rect x="-225" y="732.0000000000001" width="1350" height="120" fill="url(#banda)" opacity="0.9"/>
+  <rect x="-225" y="894.0000000000001" width="1350" height="21.599999999999998" fill="#e10600" opacity="0.7"/>
 </g>
 <rect width="900" height="1200" fill="url(#rayas)"/>
 <g opacity="0.9" transform="translate(54 72) scale(1.35)"><circle cx="60" cy="17" r="8.5" fill="#ffffff"/><path d="M54 30 L44 48" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><path d="M55 33 L72 41" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><path d="M51 28 L33 21" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><path d="M44 48 L56 71" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><path d="M44 48 L25 55" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></g>

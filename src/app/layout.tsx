@@ -21,7 +21,7 @@ const display = Barlow_Condensed({ subsets: ["latin"], weight: ["500", "600", "7
 
 export const metadata: Metadata = {
   metadataBase: new URL(site.url),
-  title: { default: `${site.name} · Atletismo, fútbol, rugby y más`, template: `%s · ${site.shortName}` },
+  title: { default: `${site.name} · Ciclismo, atletismo, fútbol y más`, template: `%s · ${site.shortName}` },
   description: site.description,
   applicationName: site.name,
   keywords: ["club deportivo bomberos madrid", "bomberos de madrid deporte", "atletismo bomberos", "marcha ciclista bomberos", site.legalName],

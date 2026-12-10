@@ -22,9 +22,9 @@
 <circle cx="1312" cy="140" r="640" fill="url(#halo)"/>
 <rect width="1600" height="1000" fill="url(#puntos)"/>
 <g opacity="0.16" transform="translate(504 -20) scale(7.2)"><path d="M8 78 L34 34 L52 60 L64 44 L92 78 Z" fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><path d="M64 44 L64 16" fill="none" stroke="#ffffff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M64 16 L82 22 L64 28" fill="none" stroke="#ffffff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></g>
-<g transform="rotate(-10 800 610.0000000000001)">
-  <rect x="-400" y="610.0000000000001" width="2400" height="100" fill="url(#banda)" opacity="0.9"/>
-  <rect x="-400" y="745.0000000000001" width="2400" height="18" fill="#e10600" opacity="0.7"/>
+<g transform="rotate(-10 800 560)">
+  <rect x="-400" y="560" width="2400" height="100" fill="url(#banda)" opacity="0.9"/>
+  <rect x="-400" y="695" width="2400" height="18" fill="#e10600" opacity="0.7"/>
 </g>
 <rect width="1600" height="1000" fill="url(#rayas)"/>
 <g opacity="0.9" transform="translate(96 60) scale(1.5)"><path d="M8 78 L34 34 L52 60 L64 44 L92 78 Z" fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><path d="M64 44 L64 16" fill="none" stroke="#ffffff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M64 16 L82 22 L64 28" fill="none" stroke="#ffffff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></g>

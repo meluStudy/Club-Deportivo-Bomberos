@@ -20,6 +20,7 @@ export default async function NewsPage({ searchParams }: { searchParams: Promise
       <Container className="py-12">
         <nav className="mb-10 flex gap-2 overflow-x-auto pb-2" aria-label="Filtrar por sección">
           <FilterChip href="/actualidad" active={!seccion}>Todas</FilterChip>
+          <FilterChip href="/actualidad?seccion=club" active={seccion === "club"}>Club</FilterChip>
           {sections.map((s) => (
             <FilterChip key={s.slug} href={`/actualidad?seccion=${s.slug}`} active={seccion === s.slug}>{s.name}</FilterChip>
           ))}

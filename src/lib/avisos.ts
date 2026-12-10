@@ -7,16 +7,37 @@ import { formatDate, formatPrice } from "./utils";
 const nombrePila = (nombre: string) => nombre.split(" ")[0];
 const referencia = (id: string) => id.slice(-8).toUpperCase();
 
-/** Próximos horarios de recogida, en texto, para incluirlos en los correos. */
+/** Responsables de tienda que han dejado su contacto para quedar con ellos. */
+export function contactosTienda() {
+  return prisma.user.findMany({
+    where: { shopManager: true, OR: [{ shopContactPhone: { not: null } }, { shopContactNote: { not: null } }] },
+    select: { id: true, name: true, shopContactPhone: true, shopContactNote: true },
+    orderBy: { name: "asc" },
+  });
+}
+
+/** Cómo recoger: próximos horarios y contacto de los responsables de tienda, para los correos. */
 export async function textoHorarios(maximo = 4) {
   const hoy = new Date();
   hoy.setHours(0, 0, 0, 0);
-  const horarios = await prisma.pickupSlot.findMany({ where: { date: { gte: hoy } }, orderBy: { date: "asc" }, take: maximo });
-  if (!horarios.length) return "Te avisaremos de los próximos días y horas de recogida.";
-  return (
-    "Puedes pasar a recogerlo en estos horarios:\n" +
-    horarios.map((h) => `· ${formatDate(h.date, { weekday: "long", day: "numeric", month: "long" })}, de ${h.startTime} a ${h.endTime} · ${h.place}`).join("\n")
-  );
+  const [horarios, contactos] = await Promise.all([
+    prisma.pickupSlot.findMany({ where: { date: { gte: hoy } }, orderBy: { date: "asc" }, take: maximo }),
+    contactosTienda(),
+  ]);
+  const partes: string[] = [];
+  if (horarios.length) {
+    partes.push(
+      "Puedes pasar a recogerlo en estos horarios:\n" +
+        horarios.map((h) => `· ${formatDate(h.date, { weekday: "long", day: "numeric", month: "long" })}, de ${h.startTime} a ${h.endTime} · ${h.place}`).join("\n"),
+    );
+  }
+  if (contactos.length) {
+    partes.push(
+      "Para quedar, escribe a cualquiera de los responsables de tienda:\n" +
+        contactos.map((c) => `· ${c.name}${c.shopContactPhone ? ` · ${c.shopContactPhone}` : ""}${c.shopContactNote ? ` (${c.shopContactNote})` : ""}`).join("\n"),
+    );
+  }
+  return partes.join("\n\n") || "Te avisaremos de cómo y cuándo recogerlo.";
 }
 
 const lineasGastos = (baseCents: number, feeCents: number, totalCents: number) =>
@@ -144,6 +165,18 @@ export async function avisarCambioTalla(opts: { email: string; nombre: string; p
     text: opts.aprobado
       ? `Hola ${nombrePila(opts.nombre)}:\n\nHemos cambiado la talla: ${opts.prenda}.\n\n${await textoHorarios()}`
       : `Hola ${nombrePila(opts.nombre)}:\n\nNo hemos podido hacer el cambio de talla (${opts.prenda}).${opts.nota ? `\n\nMotivo: ${opts.nota}.` : ""}\n\nSi lo necesitas, escríbenos y lo vemos.`,
+    action: { label: "Ver mi cuenta", url: `${site.url}/cuenta` },
+  });
+}
+
+/** Justificante de entrega: lo recibe el titular, también si lo recogió otra persona por él. */
+export async function avisarEntrega(opts: { email: string; nombre: string; prendas: string[]; esRegalo: boolean; pickedUpBy?: string | null; entregadoPor: string }) {
+  const quien = opts.pickedUpBy ? `Lo ha recogido ${opts.pickedUpBy} en tu nombre` : "Lo has recogido tú";
+  await enviarCorreo({
+    to: opts.email,
+    subject: opts.esRegalo ? "Has recogido tu regalo de socio" : "Has recogido tu ropa del club",
+    template: opts.esRegalo ? "regalo-entregado" : "ropa-entregada",
+    text: `Hola ${nombrePila(opts.nombre)}:\n\nTe confirmamos la entrega de:\n${opts.prendas.map((p) => `· ${p}`).join("\n")}\n\n${quien}, el ${formatDate(new Date(), { weekday: "long", day: "numeric", month: "long" })}. Lo entregó ${opts.entregadoPor}, responsable de tienda.\n\nSi no reconoces esta recogida, responde a este correo o avisa al club.`,
     action: { label: "Ver mi cuenta", url: `${site.url}/cuenta` },
   });
 }

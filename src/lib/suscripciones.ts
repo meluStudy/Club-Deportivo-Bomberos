@@ -14,6 +14,13 @@ import { enviarCorreo } from "./mail";
  * junio paga junio y vuelve a pagar en enero, y tiene derecho al regalo de ese año.
  */
 
+/** Las cuotas (altas y renovaciones) van siempre a la cuenta de Stripe de cuotas. */
+function cuotas() {
+  const s = getStripe("cuotas");
+  if (!s) throw new Error("Falta la clave de Stripe de la cuenta de cuotas");
+  return s;
+}
+
 /** 1 de enero de una temporada, a la 01:00 (hora de Madrid en invierno), en segundos. */
 const primeroDeEnero = (season: number) => Math.floor(Date.UTC(season, 0, 1, 0, 0, 0) / 1000);
 
@@ -47,10 +54,10 @@ export async function iniciarCuotaConTarjeta(userId: string, planId: string, opt
     });
   }
 
-  const stripe = getStripe()!;
+  const stripe = cuotas();
   const gastos = gastosDeGestion(plan.priceCents, tarifaSuscripciones());
   const payment = await prisma.payment.create({
-    data: { type: "MEMBERSHIP", referenceId: membership.id, userId, amountCents: plan.priceCents + gastos, feeCents: gastos, provider: "stripe" },
+    data: { type: "MEMBERSHIP", referenceId: membership.id, userId, amountCents: plan.priceCents + gastos, feeCents: gastos, provider: "stripe", stripeAccount: "cuotas" },
   });
   const anual = { currency: "eur", recurring: { interval: "year" as const } };
   const session = await stripe.checkout.sessions.create({
@@ -85,7 +92,7 @@ export async function domiciliarCuota(userId: string) {
   if (user.stripeSubscriptionId) return "/cuenta?info=ya-domiciliada";
   const ultima = await prisma.membership.findFirst({ where: { userId, status: "ACTIVE" }, orderBy: { season: "desc" }, include: { plan: true } });
   if (!ultima) throw new Error("No tienes una cuota pagada.");
-  const stripe = getStripe()!;
+  const stripe = cuotas();
   const gastos = gastosDeGestion(ultima.plan.priceCents, tarifaSuscripciones());
   const anual = { currency: "eur", recurring: { interval: "year" as const } };
   const session = await stripe.checkout.sessions.create({
@@ -106,7 +113,7 @@ export async function domiciliarCuota(userId: string) {
 
 export async function cancelarDomiciliacion(userId: string) {
   const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
-  if (user.stripeSubscriptionId && stripeEnabled) await getStripe()!.subscriptions.cancel(user.stripeSubscriptionId);
+  if (user.stripeSubscriptionId && stripeEnabled) await cuotas().subscriptions.cancel(user.stripeSubscriptionId);
   await prisma.user.update({ where: { id: userId }, data: { stripeSubscriptionId: null } });
 }
 
@@ -144,6 +151,7 @@ export async function renovacionCobrada(invoice: Stripe.Invoice) {
         feeCents: Math.max(0, invoice.amount_paid - anterior.plan.priceCents),
         status: "SUCCEEDED",
         provider: "stripe",
+        stripeAccount: "cuotas",
         providerRef: invoice.id,
       },
     });

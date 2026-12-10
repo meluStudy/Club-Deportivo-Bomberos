@@ -1,6 +1,6 @@
 import "server-only";
 import { prisma } from "./prisma";
-import { getStripe, stripeEnabled } from "./stripe";
+import { cuentaDePago, getStripe, stripeEnabled, type CuentaStripe } from "./stripe";
 import { site } from "./site";
 import { gastosDeGestion, tarifaConfigurada } from "./gastos";
 import { activarCuota } from "./socios";
@@ -30,8 +30,18 @@ export async function startCheckout(opts: {
   const feeCents = conGastos(baseCents);
   const amountCents = baseCents + feeCents;
 
+  // Cada concepto se cobra en su cuenta de Stripe (cuotas, eventos o ropa)
+  const cuenta = cuentaDePago(opts.type);
   const payment = await prisma.payment.create({
-    data: { type: opts.type, referenceId: opts.referenceId, userId: opts.userId ?? null, amountCents, feeCents, provider: stripeEnabled ? "stripe" : "demo" },
+    data: {
+      type: opts.type,
+      referenceId: opts.referenceId,
+      userId: opts.userId ?? null,
+      amountCents,
+      feeCents,
+      provider: stripeEnabled ? "stripe" : "demo",
+      stripeAccount: stripeEnabled ? cuenta : null,
+    },
   });
 
   if (amountCents === 0) {
@@ -43,7 +53,8 @@ export async function startCheckout(opts: {
     return `/pago/demo?payment=${payment.id}&next=${encodeURIComponent(opts.successPath)}&cancel=${encodeURIComponent(opts.cancelPath)}`;
   }
 
-  const stripe = getStripe()!;
+  const stripe = getStripe(cuenta);
+  if (!stripe) throw new Error(`Falta la clave de Stripe de la cuenta de ${cuenta}`);
   const items = feeCents ? [...opts.items, { name: "Gastos de gestión", description: "Comisión de la pasarela de pago", amountCents: feeCents, quantity: 1 }] : opts.items;
   const session = await stripe.checkout.sessions.create({
     mode: "payment",
@@ -52,8 +63,8 @@ export async function startCheckout(opts: {
       quantity: i.quantity,
       price_data: { currency: "eur", unit_amount: i.amountCents, product_data: { name: i.name, description: i.description } },
     })),
-    metadata: { paymentId: payment.id, type: opts.type, referenceId: opts.referenceId },
-    payment_intent_data: { metadata: { paymentId: payment.id } },
+    metadata: { paymentId: payment.id, type: opts.type, referenceId: opts.referenceId, cuenta },
+    payment_intent_data: { metadata: { paymentId: payment.id, cuenta } },
     success_url: `${site.url}${opts.successPath}${opts.successPath.includes("?") ? "&" : "?"}payment=${payment.id}`,
     cancel_url: `${site.url}${opts.cancelPath}`,
     locale: "es",
@@ -137,7 +148,8 @@ export async function reembolsar(paymentId: string, importeCents: number, motivo
   if (importe <= 0) return 0;
 
   if (payment.provider === "stripe") {
-    const stripe = getStripe();
+    // El reembolso sale de la misma cuenta que cobró
+    const stripe = getStripe((payment.stripeAccount as CuentaStripe | null) ?? cuentaDePago(payment.type));
     if (!stripe || !payment.paymentIntentId) throw new Error("No se encuentra el cobro en Stripe para reembolsarlo");
     await stripe.refunds.create({ payment_intent: payment.paymentIntentId, amount: importe, metadata: { paymentId, motivo: motivo.slice(0, 450) } });
   }

@@ -46,6 +46,7 @@ const SINONIMOS: Record<string, string[]> = {
   modalidad: ["modalidad", "tipo", "tipo_de_socio", "cuota", "plan"],
   bombero: ["bombero", "es_bombero"],
   talla: ["talla", "talla_camiseta"],
+  perfil: ["perfil", "rol", "responsable", "cargo"],
 };
 const campo = (fila: Record<string, string>, nombre: string) => SINONIMOS[nombre].map((k) => fila[k]).find((v) => v) ?? "";
 
@@ -56,6 +57,29 @@ function fecha(v: string) {
   return null;
 }
 const siNo = (v: string) => /^(s[ií]|x|1|true|verdadero)$/i.test(v.trim());
+const sinTildes = (v: string) => v.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/^seccion de\s+/, "").trim();
+
+/**
+ * Columna «perfil»: «administrador», «tienda» y/o el nombre de la sección que
+ * dirige (separados por comas). Ej.: «tienda, montaña».
+ */
+function leerPerfil(valor: string, secciones: { id: string; slug: string; name: string }[]) {
+  const res: { admin: boolean; tienda: boolean; seccionId: string | null; desconocidos: string[] } = { admin: false, tienda: false, seccionId: null, desconocidos: [] };
+  for (const parte of valor.split(/[,;+/]| y responsable de /i).map(sinTildes).filter(Boolean)) {
+    if (/^admin/.test(parte)) res.admin = true;
+    else if (/tienda/.test(parte)) res.tienda = true;
+    else if (/^socio/.test(parte)) continue;
+    else {
+      // Primero coincidencia exacta («fútbol» no debe acabar en «fútbol sala»), luego por el principio del nombre
+      const s =
+        secciones.find((x) => x.slug === parte.replace(/\s+/g, "-") || sinTildes(x.name) === parte) ??
+        secciones.find((x) => sinTildes(x.name).startsWith(parte));
+      if (s && !res.seccionId) res.seccionId = s.id;
+      else res.desconocidos.push(parte);
+    }
+  }
+  return res;
+}
 
 export type ResultadoImportacion = { creados: number; actualizados: number; alCorriente: number; errores: string[] };
 
@@ -67,6 +91,7 @@ export type ResultadoImportacion = { creados: number; actualizados: number; alCo
 export async function importarSocios(texto: string, opts: { season: number; planId: string; invitar: boolean; adminId: string }): Promise<ResultadoImportacion> {
   const filas = leerCsv(texto);
   const planes = await prisma.membershipPlan.findMany();
+  const secciones = await prisma.section.findMany({ select: { id: true, slug: true, name: true } });
   const res: ResultadoImportacion = { creados: 0, actualizados: 0, alCorriente: 0, errores: [] };
   // Una contraseña aleatoria que nadie conoce, igual para todas las cuentas nuevas: cifrarla una sola vez ahorra minutos
   const sinContrasena = await hashPassword(randomBytes(24).toString("base64url"));
@@ -90,11 +115,18 @@ export async function importarSocios(texto: string, opts: { season: number; plan
       ...(campo(fila, "bombero") ? { isFirefighter: siNo(campo(fila, "bombero")) } : {}),
     };
 
+    const perfilTexto = campo(fila, "perfil");
+    const perfil = perfilTexto ? leerPerfil(perfilTexto, secciones) : null;
+    if (perfil?.desconocidos.length) res.errores.push(`Fila ${linea}: perfil «${perfil.desconocidos.join(", ")}» no reconocido (se importa como socio)`);
+    const permisos = perfil
+      ? { shopManager: perfil.tienda, managedSectionId: perfil.seccionId, ...(perfil.admin ? { role: "ADMIN" as const } : {}) }
+      : {};
+
     try {
       const existente = await prisma.user.findUnique({ where: { email } });
       const user = existente
-        ? await prisma.user.update({ where: { id: existente.id }, data: datos })
-        : await prisma.user.create({ data: { email, name: nombre, passwordHash: sinContrasena, role: "SOCIO", invitePending: opts.invitar, ...datos } });
+        ? await prisma.user.update({ where: { id: existente.id }, data: { ...datos, ...permisos } })
+        : await prisma.user.create({ data: { email, name: nombre, passwordHash: sinContrasena, role: "SOCIO", invitePending: opts.invitar, ...datos, ...permisos } });
       if (existente) res.actualizados++;
       else res.creados++;
 
