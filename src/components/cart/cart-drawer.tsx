@@ -64,6 +64,11 @@ export function CartDrawer() {
                           {item.name}
                         </Link>
                         <span className="text-sm text-ink-500">{item.variantLabel}</span>
+                        {item.stock != null && item.quantity > item.stock && (
+                          <span className="text-xs font-semibold text-amber-700">
+                            {item.stock > 0 ? `${item.quantity - item.stock} por encargo` : "Por encargo"}
+                          </span>
+                        )}
                         <div className="mt-auto flex items-center justify-between pt-2">
                           <div className="inline-flex items-center rounded-full border border-ink-200">
                             <button onClick={() => update(item.variantId, item.quantity - 1)} className="flex size-10 items-center justify-center hover:text-brand-600" aria-label="Restar una unidad">

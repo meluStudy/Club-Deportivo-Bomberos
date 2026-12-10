@@ -14,13 +14,13 @@ export default async function AdminUsers() {
   ]);
   return (
     <>
-      <AdminHeader title="Usuarios" description="Cuentas registradas, roles y responsables de sección. Un responsable de sección gestiona las noticias y los eventos (con su microweb) de su sección." action={<ExportButton href="/api/export/usuarios">Descargar para Excel</ExportButton>} />
+      <AdminHeader title="Usuarios" description="Cuentas registradas, roles y responsables. Puede haber varios administradores. Un responsable de sección gestiona las noticias y los eventos de su sección; un responsable de tienda entrega ropa y regalos y ve las listas de la tienda." action={<ExportButton href="/api/export/usuarios">Descargar para Excel</ExportButton>} />
       <Table>
         <thead><tr><th className={th}>Nombre</th><th className={th}>Correo</th><th className={th}>Alta</th><th className={th}>Actividad</th><th className={th}>Rol y sección que gestiona</th></tr></thead>
         <tbody>
           {users.map((u) => (
             <tr key={u.id}>
-              <td className={td}>{u.name} {u.isFirefighter && <Badge tone="soft">Bombero</Badge>} {u.managedSection && <Badge tone="dark">Resp. {u.managedSection.name}</Badge>}</td>
+              <td className={td}>{u.name} {u.isFirefighter && <Badge tone="soft">Bombero</Badge>} {u.managedSection && <Badge tone="dark">Resp. {u.managedSection.name}</Badge>} {u.shopManager && <Badge tone="dark">Resp. tienda</Badge>}</td>
               <td className={td}>{u.email}</td>
               <td className={td}>{formatDate(u.createdAt)}</td>
               <td className={td}><span className="text-ink-500">{u._count.memberships} cuotas · {u._count.registrations} inscripciones · {u._count.orders} pedidos</span></td>
@@ -37,6 +37,9 @@ export default async function AdminUsers() {
                       <option value="">Sin sección</option>
                       {sections.map((s) => <option key={s.id} value={s.id}>Responsable de {s.name}</option>)}
                     </select>
+                    <label className="flex items-center gap-1.5 whitespace-nowrap text-xs font-semibold">
+                      <input type="checkbox" name="shopManager" defaultChecked={u.shopManager} className="size-4 accent-brand-600" /> Tienda
+                    </label>
                     <button className={smallBtn}>OK</button>
                   </form>
                 )}

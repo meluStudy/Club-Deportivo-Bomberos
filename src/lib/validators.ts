@@ -28,14 +28,17 @@ export const contactSchema = z.object({
   acceptPrivacy: z.literal(true, { message: "Debes aceptar la política de privacidad" }),
 });
 
+/** Texto opcional: acepta vacío, ausente o nulo (campos que no se muestran en el formulario). */
+const textoOpcional = (max: number) => z.preprocess((v) => v ?? "", z.string().trim().max(max));
+
 export const checkoutSchema = z.object({
   fullName: z.string().trim().min(2).max(120),
   email: z.string().trim().email(),
-  phone: z.string().trim().max(20).optional().or(z.literal("")),
+  phone: textoOpcional(20),
   shippingMethod: z.enum(["recogida", "envio"]),
-  address: z.string().trim().max(300).optional().or(z.literal("")),
-  city: z.string().trim().max(100).optional().or(z.literal("")),
-  postalCode: z.string().trim().max(10).optional().or(z.literal("")),
+  address: textoOpcional(300),
+  city: textoOpcional(100),
+  postalCode: textoOpcional(10),
   items: z
     .array(z.object({ variantId: z.string(), quantity: z.number().int().min(1).max(20) }))
     .min(1, "El carrito está vacío"),

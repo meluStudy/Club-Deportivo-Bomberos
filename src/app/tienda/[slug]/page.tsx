@@ -57,7 +57,7 @@ export default async function ProductPage({ params }: Props) {
           <p className="mt-5 text-lg text-ink-700">{product.description}</p>
 
           <div className="mt-8">
-            <AddToCart product={{ id: product.id, slug: product.slug, name: product.name }} variants={sortVariants(product.variants)} unitPriceCents={price} image={images[0]} />
+            <AddToCart product={{ id: product.id, slug: product.slug, name: product.name }} variants={sortVariants(product.variants)} unitPriceCents={price} image={images[0]} allowRequests={product.allowRequests} />
           </div>
 
           <ul className="mt-8 grid gap-3 text-sm text-ink-600 sm:grid-cols-3">

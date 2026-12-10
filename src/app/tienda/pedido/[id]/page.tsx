@@ -5,7 +5,9 @@ import { Container } from "@/components/ui/container";
 import { ButtonLink } from "@/components/ui/button";
 import { Reveal } from "@/components/ui/reveal";
 import { prisma } from "@/lib/prisma";
-import { formatPrice } from "@/lib/utils";
+import { formatDate, formatPrice } from "@/lib/utils";
+import { ESTADO_PRENDA } from "@/lib/estados-tienda";
+import { Estado } from "@/components/shop/estado";
 import { ClearCart } from "@/components/shop/clear-cart";
 
 export const dynamic = "force-dynamic";
@@ -16,6 +18,10 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   if (!order) notFound();
   const paid = order.status !== "PENDING" && order.status !== "CANCELLED";
   const address = order.address ? (JSON.parse(order.address) as { address: string; city: string; postalCode: string }) : null;
+  const hoy = new Date();
+  hoy.setHours(0, 0, 0, 0);
+  const horarios = paid && order.shippingMethod === "recogida" ? await prisma.pickupSlot.findMany({ where: { date: { gte: hoy } }, orderBy: { date: "asc" }, take: 4 }) : [];
+  const hayEncargo = order.items.some((i) => ["SOLICITADA", "ACEPTADA", "PEDIDA"].includes(i.status));
 
   return (
     <Container className="max-w-3xl py-16">
@@ -30,15 +36,17 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
         </div>
         <p className="mt-6 text-ink-700">
           {paid
-            ? `Gracias, ${order.fullName}. Te hemos enviado la confirmación a ${order.email}. ${order.shippingMethod === "recogida" ? "Podrás recoger tu pedido en el Parque Central de Bomberos en horario de secretaría." : "Prepararemos tu envío en 24-48 horas."}`
+            ? `Gracias, ${order.fullName}. Te hemos enviado el justificante a ${order.email}.${hayEncargo ? " Lo que va por encargo lo revisa el club y lo pide al proveedor: te avisaremos cuando llegue." : ""}`
             : "El pago no se ha completado todavía. Si has cancelado, puedes volver a la tienda para intentarlo de nuevo."}
         </p>
 
         <ul className="mt-8 divide-y divide-ink-100 border-y border-ink-100">
           {order.items.map((i) => (
             <li key={i.id} className="flex items-center justify-between py-3">
-              <span>
+              <span className="min-w-0">
                 <span className="font-semibold">{i.productName}</span> <span className="text-ink-500">· {i.variantLabel} × {i.quantity}</span>
+                {paid && <span className="mt-1 block"><Estado texto={ESTADO_PRENDA[i.status].cliente} tono={ESTADO_PRENDA[i.status].tono} /></span>}
+                {i.status === "RECHAZADA" && i.rejectReason && <span className="mt-1 block text-xs text-ink-500">Motivo: {i.rejectReason}</span>}
               </span>
               <span className="font-display text-lg font-bold">{formatPrice(i.unitPriceCents * i.quantity)}</span>
             </li>
@@ -50,10 +58,28 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
             </li>
           )}
         </ul>
-        <div className="mt-4 flex items-center justify-between">
+        {order.feeCents > 0 && (
+          <div className="mt-4 flex items-center justify-between text-ink-600">
+            <span>Gastos de gestión</span>
+            <span>{formatPrice(order.feeCents)}</span>
+          </div>
+        )}
+        <div className="mt-2 flex items-center justify-between">
           <span className="text-ink-600">Total</span>
           <span className="font-display text-3xl font-extrabold">{formatPrice(order.totalCents)}</span>
         </div>
+        {horarios.length > 0 && (
+          <div className="mt-8 rounded-2xl bg-ink-50 p-5">
+            <p className="font-semibold">Horarios de recogida en el club</p>
+            <ul className="mt-2 space-y-1 text-sm text-ink-700">
+              {horarios.map((h) => (
+                <li key={h.id}>
+                  {formatDate(h.date, { weekday: "long", day: "numeric", month: "long" })}, de {h.startTime} a {h.endTime} · {h.place}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         <div className="mt-8 flex flex-wrap gap-3">
           <ButtonLink href="/tienda" variant="outline">Seguir comprando</ButtonLink>
           {order.userId && <ButtonLink href="/cuenta">Ver mis pedidos</ButtonLink>}

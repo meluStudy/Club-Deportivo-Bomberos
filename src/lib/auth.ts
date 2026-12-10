@@ -82,6 +82,7 @@ export async function getCurrentUser() {
     select: {
       id: true, name: true, email: true, role: true, phone: true, isFirefighter: true, createdAt: true,
       dni: true, birthDate: true, shirtSize: true, clubName: true, licenseNumber: true, emergencyName: true, emergencyPhone: true,
+      stripeSubscriptionId: true, shopManager: true, managedSectionId: true,
     },
   });
   return user;
@@ -101,8 +102,8 @@ export async function requireAdmin() {
   if (!user || user.role !== "ADMIN") {
     const { redirect } = await import("next/navigation");
     if (!user) redirect("/login?next=/admin");
-    const staff = await prisma.user.findUnique({ where: { id: user!.id }, select: { managedSectionId: true } });
-    redirect(staff?.managedSectionId ? "/admin/eventos" : "/cuenta");
+    const staff = await prisma.user.findUnique({ where: { id: user!.id }, select: { managedSectionId: true, shopManager: true } });
+    redirect(staff?.shopManager ? "/admin/tienda/entregas" : staff?.managedSectionId ? "/admin/eventos" : "/cuenta");
   }
   return user!;
 }
@@ -119,9 +120,9 @@ export async function requireStaff() {
   }
   const user = await prisma.user.findUnique({
     where: { id: session!.id },
-    select: { id: true, name: true, email: true, role: true, managedSectionId: true, managedSection: { select: { id: true, name: true, slug: true } } },
+    select: { id: true, name: true, email: true, role: true, shopManager: true, managedSectionId: true, managedSection: { select: { id: true, name: true, slug: true } } },
   });
-  if (!user || (user.role !== "ADMIN" && !user.managedSectionId)) {
+  if (!user || (user.role !== "ADMIN" && !user.managedSectionId && !user.shopManager)) {
     const { redirect } = await import("next/navigation");
     redirect("/cuenta");
   }
@@ -131,6 +132,18 @@ export async function requireStaff() {
 export type StaffUser = Awaited<ReturnType<typeof requireStaff>>;
 
 export const isAdmin = (u: { role: Role }) => u.role === "ADMIN";
+
+/** Administradores y responsables de tienda: entregas, listas de la tienda y recepción de pedidos. */
+export const puedeTienda = (u: { role: Role; shopManager: boolean }) => u.role === "ADMIN" || u.shopManager;
+
+export async function requireTienda() {
+  const user = await requireStaff();
+  if (!puedeTienda(user)) {
+    const { redirect } = await import("next/navigation");
+    redirect("/admin/eventos");
+  }
+  return user;
+}
 
 /** Un responsable de sección solo puede tocar contenidos de su sección. */
 export function canManageSection(u: StaffUser, sectionId: string | null | undefined) {

@@ -16,10 +16,15 @@ function refresh() {
 
 // ─── Stock ───
 export async function updateStockAction(formData: FormData) {
-  await requireAdmin();
+  const admin = await requireAdmin();
   const id = str(formData, "variantId");
   const stock = Math.max(0, Math.floor(num(formData, "stock")));
-  await prisma.productVariant.update({ where: { id }, data: { stock } });
+  const antes = await prisma.productVariant.findUnique({ where: { id }, select: { stock: true } });
+  if (!antes || antes.stock === stock) return;
+  await prisma.$transaction([
+    prisma.productVariant.update({ where: { id }, data: { stock } }),
+    prisma.stockMovement.create({ data: { variantId: id, delta: stock - antes.stock, type: "AJUSTE", note: "Ajuste manual del stock", userId: admin.id } }),
+  ]);
   refresh();
 }
 
@@ -32,7 +37,7 @@ export async function toggleProductAction(formData: FormData) {
 }
 
 export async function upsertProductAction(formData: FormData) {
-  await requireAdmin();
+  const admin = await requireAdmin();
   const id = str(formData, "id");
   const name = str(formData, "name");
   const data = {
@@ -44,6 +49,7 @@ export async function upsertProductAction(formData: FormData) {
     memberPriceCents: optCents(formData, "memberPrice"),
     images: JSON.stringify(str(formData, "image") ? [str(formData, "image")] : []),
     featured: formData.get("featured") === "on",
+    allowRequests: formData.get("allowRequests") === "on",
     active: formData.get("active") !== "off",
   };
   const variantsRaw = str(formData, "variants"); // líneas "Talla|Color|Stock"
@@ -53,11 +59,15 @@ export async function upsertProductAction(formData: FormData) {
       const [size, color, stock] = line.split("|").map((s) => s?.trim());
       if (!size && !color) continue;
       const sku = `${product.slug}-${color || "unico"}-${size || "unica"}`.toLowerCase().replace(/[^a-z0-9]+/g, "-");
-      await prisma.productVariant.upsert({
+      const nuevo = Math.max(0, Number(stock) || 0);
+      const previa = await prisma.productVariant.findUnique({ where: { sku }, select: { stock: true } });
+      const v = await prisma.productVariant.upsert({
         where: { sku },
-        update: { stock: Math.max(0, Number(stock) || 0), size: size || null, color: color || null },
-        create: { productId: product.id, sku, size: size || null, color: color || null, stock: Math.max(0, Number(stock) || 0) },
+        update: { stock: nuevo, size: size || null, color: color || null },
+        create: { productId: product.id, sku, size: size || null, color: color || null, stock: nuevo },
       });
+      const delta = nuevo - (previa?.stock ?? 0);
+      if (delta) await prisma.stockMovement.create({ data: { variantId: v.id, delta, type: "AJUSTE", note: previa ? "Ajuste desde la ficha del producto" : "Alta de la talla", userId: admin.id } });
     }
   }
   refresh();
@@ -115,19 +125,12 @@ export async function setUserRoleAction(formData: FormData) {
   const id = str(formData, "id");
   const role = str(formData, "role") as "ADMIN" | "SOCIO" | "PARTICIPANTE";
   const managedSectionId = str(formData, "managedSectionId") || null;
+  const shopManager = formData.get("shopManager") === "on";
   if (id === admin.id) return;
-  await prisma.user.update({ where: { id }, data: { role, managedSectionId } });
+  await prisma.user.update({ where: { id }, data: { role, managedSectionId, shopManager } });
   refresh();
 }
 
-export async function markMembershipPaidAction(formData: FormData) {
-  await requireAdmin();
-  const id = str(formData, "id");
-  const m = await prisma.membership.update({ where: { id }, data: { status: "ACTIVE", paidAt: new Date() } });
-  await prisma.user.updateMany({ where: { id: m.userId, role: "PARTICIPANTE" }, data: { role: "SOCIO" } });
-  await prisma.payment.create({ data: { type: "MEMBERSHIP", referenceId: m.id, userId: m.userId, amountCents: m.amountCents, status: "SUCCEEDED", provider: "manual" } });
-  refresh();
-}
 
 export async function markMessageReadAction(formData: FormData) {
   await requireAdmin();

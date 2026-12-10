@@ -169,6 +169,9 @@ STRIPE_SECRET_KEY="sk_…"
 NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY="pk_…"
 STRIPE_WEBHOOK_SECRET="whsec_…"
 
+# Tarea diaria (sección 4.6)
+CRON_SECRET="…"                         # openssl rand -hex 24, distinta en cada entorno
+
 # Correo
 RESEND_API_KEY="re_…"
 MAIL_FROM="Club Deportivo Bomberos de Madrid <no-responder@clubdeportivobomberos.es>"
@@ -187,7 +190,57 @@ openssl rand -base64 48
 **Nunca uses el mismo `AUTH_SECRET` en pruebas y en producción**: si se filtra
 el de pruebas, quedarían expuestas las sesiones de producción.
 
-### 4.5. Primer arranque
+### 4.5. Stripe
+
+**Abrir la cuenta.** En [dashboard.stripe.com](https://dashboard.stripe.com) se
+crea la cuenta a nombre de la entidad: tipo *organización sin ánimo de lucro*,
+denominación **Club Agrupación Deportiva Atlética Bomberos de Madrid**, CIF
+**G-79411666** y domicilio del club. Stripe pide además los datos y el DNI de
+un representante (presidente o persona autorizada por la Junta) y el **IBAN de
+la cuenta bancaria del club**, que es donde ingresa los cobros (los pagos llegan
+a esa cuenta cada pocos días). Mientras se revisa la documentación se puede
+trabajar con las claves de prueba (`sk_test_…`).
+
+**Claves.** En *Desarrolladores → Claves de API*: la secreta va en
+`STRIPE_SECRET_KEY` y la publicable en `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`.
+Claves de prueba en el entorno de pruebas y reales en producción.
+
+**Webhook.** En *Desarrolladores → Webhooks*, un endpoint por entorno:
+`https://<dominio>/api/webhooks/stripe`, con estos eventos:
+
+- `checkout.session.completed`
+- `checkout.session.async_payment_succeeded`
+- `checkout.session.async_payment_failed`
+- `checkout.session.expired`
+- `invoice.paid` (renovación de la cuota cada 1 de enero)
+- `invoice.payment_failed` (aviso al socio si no se puede cobrar)
+- `customer.subscription.deleted`
+
+Su «secreto de firma» va en `STRIPE_WEBHOOK_SECRET`.
+
+**Reintentos.** En *Configuración → Facturación → Suscripciones y correos*,
+activa los reintentos automáticos de los cobros fallidos (Smart Retries).
+
+**Gastos de gestión.** Cada pago suma la comisión de Stripe como «Gastos de
+gestión», para que al club le llegue el importe íntegro. Si la tarifa del club
+es distinta de la estándar, se ajusta con `STRIPE_FEE_PERCENT`,
+`STRIPE_FEE_FIXED_CENTS` y `STRIPE_BILLING_PERCENT`.
+
+### 4.6. Tarea diaria
+
+En Coolify, en cada aplicación: *Scheduled Tasks → Add*, con frecuencia
+`0 9 * * *` (todos los días a las 9:00) y este comando:
+
+```bash
+curl -fsS -H "Authorization: Bearer $CRON_SECRET" http://localhost:3000/api/tareas/diaria
+```
+
+Envía los recordatorios del regalo anual (elegir talla y recogerlo), pasa al
+stock de la tienda los regalos no recogidos a tiempo y envía por tandas los
+correos de bienvenida de los socios importados. Se puede ejecutar varias veces
+al día sin repetir nada.
+
+### 4.7. Primer arranque
 
 Con la aplicación desplegada, desde la consola que ofrece Coolify:
 
@@ -267,7 +320,10 @@ Lo mínimo antes de abrir al público:
 
 - [ ] Contraseña del administrador cambiada y usuarios de ejemplo borrados.
 - [ ] Claves reales de Stripe y webhook apuntando a
-      `https://clubdeportivobomberos.es/api/webhooks/stripe`.
+      `https://clubdeportivobomberos.es/api/webhooks/stripe` con los eventos
+      de la sección 4.5.
+- [ ] Tarea diaria programada en Coolify (sección 4.6) con su `CRON_SECRET`.
+- [ ] Horarios de recogida publicados en *Tienda → Horarios de recogida*.
 - [ ] Correo del dominio configurado y verificado (SPF, DKIM y DMARC), o las
       notificaciones acabarán en la carpeta de correo no deseado.
 - [ ] Textos legales revisados por el asesor del club.

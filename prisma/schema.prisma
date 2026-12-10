@@ -37,6 +37,14 @@ model User {
   // Responsable de sección: puede gestionar noticias y eventos de esa sección desde el panel
   managedSectionId String?
   managedSection   Section? @relation("SectionManagers", fields: [managedSectionId], references: [id], onDelete: SetNull)
+  // Responsable de tienda: entrega ropa y regalos, y ve las listas de la tienda
+  shopManager   Boolean  @default(false)
+  // Cliente y suscripción anual de la cuota en Stripe (solo socios que pagan con tarjeta)
+  stripeCustomerId     String? @unique
+  stripeSubscriptionId String? @unique
+  // Cuentas creadas por el club (importación de socios): correo de bienvenida pendiente y cuándo se envió
+  invitePending Boolean  @default(false)
+  invitedAt     DateTime?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
@@ -46,6 +54,7 @@ model User {
   payments      Payment[]
   posts         Post[]
   resetTokens   PasswordResetToken[]
+  gifts         GiftAssignment[]
 }
 
 /// Enlace de un solo uso para restablecer la contraseña. Se guarda el hash,
@@ -112,7 +121,7 @@ model Membership {
   id           String           @id @default(cuid())
   userId       String
   user         User             @relation(fields: [userId], references: [id], onDelete: Cascade)
-  memberNumber Int              @unique
+  memberNumber Int              // se mantiene de una temporada a otra
   season       Int              // Año de la temporada, p.ej. 2026
   planId       String
   plan         MembershipPlan   @relation(fields: [planId], references: [id])
@@ -122,9 +131,13 @@ model Membership {
   startsAt     DateTime
   expiresAt    DateTime
   renewalReminderAt DateTime?   // último aviso de renovación enviado
+  // Cómo se pagó: tarjeta (Stripe), transferencia (la marca un administrador) o importación
+  paymentMethod String?
+  markedById   String?          // administrador que la marcó como pagada
   createdAt    DateTime         @default(now())
 
   @@unique([userId, season])
+  @@unique([season, memberNumber])
 }
 
 model MembershipPlan {
@@ -306,9 +319,12 @@ model Product {
   images      String   // JSON string[]
   active      Boolean  @default(true)
   featured    Boolean  @default(false)
+  // Sin stock se puede solicitar: se paga y el club la pide al proveedor
+  allowRequests Boolean @default(true)
   createdAt   DateTime @default(now())
 
-  variants ProductVariant[]
+  variants      ProductVariant[]
+  giftCampaigns GiftCampaign[]
 }
 
 model ProductVariant {
@@ -320,7 +336,10 @@ model ProductVariant {
   color     String?
   stock     Int     @default(0)
 
-  orderItems OrderItem[]
+  orderItems     OrderItem[]
+  supplierLines  SupplierOrderLine[]
+  gifts          GiftAssignment[]
+  stockMovements StockMovement[]
 }
 
 enum OrderStatus {
@@ -339,7 +358,8 @@ model Order {
   fullName       String
   phone          String?
   status         OrderStatus @default(PENDING)
-  totalCents     Int
+  totalCents     Int         // incluye los gastos de gestión
+  feeCents       Int         @default(0) // gastos de gestión (comisión de la pasarela)
   shippingMethod String      @default("recogida") // recogida | envio
   address        String?     // JSON
   createdAt      DateTime    @default(now())
@@ -358,6 +378,179 @@ model OrderItem {
   variantLabel   String
   quantity       Int
   unitPriceCents Int
+  // Seguimiento de cada prenda: del stock (LISTA) o por encargo (SOLICITADA → … → LISTA)
+  status          OrderItemStatus @default(LISTA)
+  rejectReason    String?
+  decidedAt       DateTime?
+  decidedById     String?
+  refundedCents   Int             @default(0)
+  supplierOrderId String?
+  supplierOrder   SupplierOrder?  @relation(fields: [supplierOrderId], references: [id], onDelete: SetNull)
+  readyAt         DateTime?
+  deliveredAt     DateTime?
+  deliveredById   String?
+
+  sizeChanges SizeChangeRequest[]
+
+  @@index([status])
+}
+
+enum OrderItemStatus {
+  LISTA      // en el club, pendiente de recoger
+  SOLICITADA // sin stock: pagada, pendiente de que el club la acepte
+  ACEPTADA   // aceptada: en «Productos a pedir»
+  PEDIDA     // incluida en un pedido al proveedor
+  RECHAZADA  // rechazada y reembolsada
+  ENTREGADA
+}
+
+/// Pedido del club al proveedor: lo que piden los clientes, los regalos y unidades extra para la tienda.
+model SupplierOrder {
+  id         String              @id @default(cuid())
+  number     Int                 @unique
+  supplier   String?
+  notes      String?
+  status     SupplierOrderStatus @default(PEDIDO)
+  createdById String?
+  createdAt  DateTime            @default(now())
+  receivedAt DateTime?
+
+  lines SupplierOrderLine[]
+  items OrderItem[]
+  gifts GiftAssignment[]
+}
+
+enum SupplierOrderStatus {
+  PEDIDO
+  RECIBIDO
+}
+
+model SupplierOrderLine {
+  id              String        @id @default(cuid())
+  supplierOrderId String
+  supplierOrder   SupplierOrder @relation(fields: [supplierOrderId], references: [id], onDelete: Cascade)
+  variantId       String
+  variant         ProductVariant @relation(fields: [variantId], references: [id])
+  forCustomers    Int           @default(0) // prendas solicitadas por clientes
+  forGifts        Int           @default(0) // regalos anuales
+  extra           Int           @default(0) // unidades para el stock de la tienda
+  extraReceived   Int           @default(0)
+
+  @@unique([supplierOrderId, variantId])
+}
+
+/// Cada entrada o salida de stock, para saber siempre por qué cambió.
+model StockMovement {
+  id        String            @id @default(cuid())
+  variantId String
+  variant   ProductVariant    @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  delta     Int
+  type      StockMovementType
+  note      String?
+  userId    String?           // quién lo hizo
+  createdAt DateTime          @default(now())
+
+  @@index([variantId, createdAt])
+}
+
+enum StockMovementType {
+  VENTA
+  ENTRADA_PEDIDO
+  REGALO          // prenda regalada por el club (sale del stock)
+  REGALO_ANUAL    // regalo anual entregado desde el stock
+  REGALO_NO_RECOGIDO // regalo anual no recogido a tiempo: pasa al stock
+  CAMBIO_TALLA
+  AJUSTE
+}
+
+/// Cambio de talla pedido por un cliente o un socio (para su regalo).
+model SizeChangeRequest {
+  id               String           @id @default(cuid())
+  orderItemId      String?
+  orderItem        OrderItem?       @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  giftAssignmentId String?
+  giftAssignment   GiftAssignment?  @relation(fields: [giftAssignmentId], references: [id], onDelete: Cascade)
+  fromVariantId    String
+  toVariantId      String
+  status           SizeChangeStatus @default(PENDIENTE)
+  resolvedById     String?
+  resolvedAt       DateTime?
+  note             String?
+  createdAt        DateTime         @default(now())
+
+  @@index([status])
+}
+
+enum SizeChangeStatus {
+  PENDIENTE
+  APROBADO
+  RECHAZADO
+}
+
+/// Días y horas en que se puede recoger ropa y regalos en el club.
+model PickupSlot {
+  id        String   @id @default(cuid())
+  date      DateTime // día
+  startTime String   // "18:00"
+  endTime   String   // "20:00"
+  place     String
+  notes     String?
+  createdAt DateTime @default(now())
+
+  @@index([date])
+}
+
+// ─────────────────────────── Regalo anual ───────────────────────────
+
+/// Regalo anual a los socios al corriente de la cuota de una temporada.
+model GiftCampaign {
+  id             String   @id @default(cuid())
+  season         Int      @unique
+  name           String
+  description    String?
+  productId      String
+  product        Product  @relation(fields: [productId], references: [id])
+  sizeDeadline   DateTime? // hasta cuándo puede el socio elegir talla
+  pickupDeadline DateTime  // hasta cuándo puede recogerlo
+  // Plazo de recogida para quien se hace socio con la campaña avanzada
+  lateJoinDays   Int      @default(60)
+  createdAt      DateTime @default(now())
+
+  assignments GiftAssignment[]
+}
+
+model GiftAssignment {
+  id              String         @id @default(cuid())
+  campaignId      String
+  campaign        GiftCampaign   @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  userId          String
+  user            User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  variantId       String?
+  variant         ProductVariant? @relation(fields: [variantId], references: [id])
+  status          GiftStatus     @default(SIN_TALLA)
+  deadline        DateTime       // fecha límite de recogida de este socio
+  supplierOrderId String?
+  supplierOrder   SupplierOrder? @relation(fields: [supplierOrderId], references: [id], onDelete: SetNull)
+  readyAt         DateTime?
+  deliveredAt     DateTime?
+  deliveredById   String?
+  remindersSent   Int            @default(0)
+  lastReminderAt  DateTime?
+  createdAt       DateTime       @default(now())
+
+  sizeChanges SizeChangeRequest[]
+
+  @@unique([campaignId, userId])
+  @@index([status])
+}
+
+enum GiftStatus {
+  SIN_TALLA  // el socio aún no ha elegido talla
+  PENDIENTE  // talla elegida: en «Productos a pedir»
+  PEDIDO     // incluido en un pedido al proveedor
+  LISTO      // en el club, pendiente de recoger
+  ENTREGADO
+  CADUCADO   // no se recogió a tiempo: pasó al stock de la tienda
 }
 
 // ─────────────────────────── Pagos ───────────────────────────
@@ -381,7 +574,10 @@ model Payment {
   user         User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
   type         PaymentType
   referenceId  String        // id de Membership / EventRegistration / Order
-  amountCents  Int
+  amountCents  Int           // total cobrado, gastos de gestión incluidos
+  feeCents     Int           @default(0) // gastos de gestión
+  refundedCents Int          @default(0)
+  paymentIntentId String?    // para poder reembolsar en Stripe
   currency     String        @default("eur")
   status       PaymentStatus @default(PENDING)
   provider     String        @default("stripe") // stripe | demo

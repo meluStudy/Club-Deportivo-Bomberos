@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { BadgeCheck, CalendarDays, LogOut, Package, RefreshCw, Ticket, UserRound } from "lucide-react";
+import { BadgeCheck, CalendarDays, Clock, Gift, LogOut, Package, RefreshCw, Shirt, Ticket, UserRound } from "lucide-react";
 import { Container } from "@/components/ui/container";
 import { Reveal } from "@/components/ui/reveal";
 import { Badge } from "@/components/ui/badge";
@@ -10,9 +10,16 @@ import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getActiveMembership, getPlans } from "@/lib/data";
 import { logoutAction } from "@/actions/auth";
-import { renewMembershipAction } from "@/actions/membership";
+import { cancelarDomiciliacionAction, domiciliarCuotaAction, pagarCuotaAction } from "@/actions/socios";
+import { temporadaDeAlta } from "@/lib/socios";
+import { stripeEnabled } from "@/lib/stripe";
 import { cancelRegistrationAction } from "@/actions/events";
-import { currentSeason, formatDate, formatPrice } from "@/lib/utils";
+import { elegirTallaRegaloAction, pedirCambioTallaAction } from "@/actions/cuenta-tienda";
+import { Estado } from "@/components/shop/estado";
+import { ESTADO_PRENDA, ESTADO_REGALO, PRENDA_EN_CLUB, PRENDA_SIN_PEDIR } from "@/lib/estados-tienda";
+import { currentSeason, formatDate, formatPrice, sortVariants } from "@/lib/utils";
+
+const talla = (v: { size: string | null; color: string | null } | null) => (v ? [v.color, v.size].filter(Boolean).join(" · ") || "Única" : "");
 
 export const metadata: Metadata = { title: "Mi cuenta" };
 export const dynamic = "force-dynamic";
@@ -36,8 +43,27 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
     prisma.order.findMany({ where: { userId: user.id }, orderBy: { createdAt: "desc" }, include: { items: true } }),
     getPlans(),
   ]);
+  const hoy = new Date();
+  hoy.setHours(0, 0, 0, 0);
+  const [regalo, ropa, horarios] = await Promise.all([
+    prisma.giftAssignment.findFirst({
+      where: { userId: user.id },
+      orderBy: { campaign: { season: "desc" } },
+      include: { variant: true, campaign: { include: { product: { include: { variants: true } } } }, sizeChanges: { where: { status: "PENDIENTE" } } },
+    }),
+    prisma.orderItem.findMany({
+      where: { order: { userId: user.id, status: "PAID" } },
+      orderBy: { order: { createdAt: "desc" } },
+      include: { variant: { include: { product: { include: { variants: true } } } }, sizeChanges: { where: { status: "PENDIENTE" } } },
+    }),
+    prisma.pickupSlot.findMany({ where: { date: { gte: hoy } }, orderBy: { date: "asc" }, take: 6 }),
+  ]);
+  const hayQueRecoger = ropa.some((i) => i.status === "LISTA") || regalo?.status === "LISTO";
   const season = currentSeason();
+  const temporadaPago = temporadaDeAlta();
+  const pagadaTemporadaPago = history.some((m) => m.season === temporadaPago && m.status === "ACTIVE");
   const nextSeasonPaid = history.some((m) => m.season === season + 1 && m.status === "ACTIVE");
+  const ultimoPlan = history[0]?.plan.slug;
 
   return (
     <Container className="py-12 sm:py-16">
@@ -58,8 +84,14 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
         {sp.pago === "socio" && <Alert tone="success">¡Bienvenido al club! Tu cuota de socio se ha registrado correctamente.</Alert>}
         {sp.pago === "renovacion" && <Alert tone="success">Renovación completada. ¡Gracias por seguir un año más!</Alert>}
         {sp.info === "ya-socio" && <Alert>Ya tienes una cuota activa para esta temporada.</Alert>}
+        {sp.info === "domiciliada" && <Alert tone="success">Listo: tu cuota se renovará sola cada 1 de enero con tu tarjeta.</Alert>}
+        {sp.info === "domiciliacion-cancelada" && <Alert>Renovación automática cancelada. Tu cuota actual sigue en vigor.</Alert>}
         {sp.info === "inscripcion-cancelada" && <Alert>Inscripción cancelada.</Alert>}
         {sp.cancelado && <Alert tone="error">El pago se ha cancelado.</Alert>}
+        {sp.error && <Alert tone="error">{sp.error}</Alert>}
+        {sp.info === "talla-regalo" && <Alert tone="success">Talla del regalo guardada.</Alert>}
+        {sp.info === "talla-cambiada" && <Alert tone="success">Talla cambiada.</Alert>}
+        {sp.info === "cambio-pedido" && <Alert tone="success">Hemos recibido tu petición de cambio de talla. La tienda la hará si hay stock y te avisaremos por correo.</Alert>}
       </div>
 
       <div className="grid gap-8 lg:grid-cols-12">
@@ -87,20 +119,34 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
                 <p className="mt-3 text-ink-300">Hazte socio para acceder a todas las secciones, descuentos y seguro deportivo.</p>
               )}
               <div className="mt-6 flex flex-wrap gap-2">
-                {!membership && <ButtonLink href="/socios" size="sm">Hazte socio</ButtonLink>}
-                {membership && !nextSeasonPaid && (
-                  <form action={renewMembershipAction} className="flex flex-wrap items-center gap-2">
-                    <select name="plan" defaultValue={membership.plan.slug} className="h-9 rounded-full border border-white/20 bg-ink-900 px-3 text-sm" aria-label="Modalidad de renovación">
+                {!membership && !history.length && <ButtonLink href="/socios/alta" size="sm">Hazte socio</ButtonLink>}
+                {history.length > 0 && !pagadaTemporadaPago && (
+                  <form action={pagarCuotaAction} className="flex flex-wrap items-center gap-2">
+                    <select name="planId" defaultValue={plans.find((p) => p.slug === ultimoPlan)?.id ?? plans[0]?.id} className="h-9 rounded-full border border-white/20 bg-ink-900 px-3 text-sm" aria-label="Modalidad">
                       {plans.map((p) => (
-                        <option key={p.slug} value={p.slug}>{p.name} · {formatPrice(p.priceCents)}</option>
+                        <option key={p.id} value={p.id}>{p.name} · {formatPrice(p.priceCents)}</option>
                       ))}
                     </select>
-                    <Button type="submit" size="sm"><RefreshCw className="size-4" /> Renovar temporada {membership.season + 1}</Button>
+                    <Button type="submit" size="sm"><RefreshCw className="size-4" /> Pagar la cuota {temporadaPago}</Button>
                   </form>
                 )}
-                {nextSeasonPaid && <Badge tone="success">Temporada {season + 1} renovada</Badge>}
+                {nextSeasonPaid && <Badge tone="success">Temporada {season + 1} pagada</Badge>}
               </div>
-              {membership && <p className="mt-4 text-xs text-ink-400">Válido hasta el {formatDate(membership.expiresAt)}</p>}
+              {membership && user.stripeSubscriptionId && (
+                <div className="mt-4 text-xs text-ink-300">
+                  Tu cuota se renueva sola cada 1 de enero con tu tarjeta.
+                  <form action={cancelarDomiciliacionAction} className="inline"> <button className="underline hover:text-white">Cancelar la renovación automática</button></form>
+                </div>
+              )}
+              {membership && !user.stripeSubscriptionId && stripeEnabled && (
+                <form action={domiciliarCuotaAction} className="mt-4">
+                  <button className="text-xs text-ink-300 underline hover:text-white">Renovar automáticamente cada enero con tarjeta</button>
+                </form>
+              )}
+              <p className={`mt-5 inline-flex rounded-full px-3 py-1 text-xs font-bold uppercase tracking-wide ${membership ? "bg-emerald-500/15 text-emerald-300" : "bg-brand-600/20 text-brand-300"}`}>
+                {membership ? `Al corriente de la cuota ${membership.season}` : history.length ? `Cuota ${season} pendiente de pago` : "Sin cuota de socio"}
+              </p>
+              {membership && <p className="mt-2 text-xs text-ink-400">Válido hasta el {formatDate(membership.expiresAt)}</p>}
             </div>
           </div>
 
@@ -130,6 +176,85 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
         </Reveal>
 
         <div className="min-w-0 space-y-8 lg:col-span-7">
+          {regalo && (
+            <Reveal className="scroll-mt-24 rounded-2xl border border-ink-100 p-6" id="regalo">
+              <h2 className="mb-1 flex items-center gap-2 text-2xl font-bold uppercase"><Gift className="size-5 text-brand-600" /> Mi regalo de socio {regalo.campaign.season}</h2>
+              <p className="mb-4 text-ink-600">{regalo.campaign.name}: <strong>{regalo.campaign.product.name}</strong>{regalo.campaign.description ? `. ${regalo.campaign.description}` : ""}</p>
+              <div className="flex flex-wrap items-center gap-3">
+                <Estado texto={ESTADO_REGALO[regalo.status].cliente} tono={ESTADO_REGALO[regalo.status].tono} />
+                {regalo.variant && <span className="text-sm">Talla: <strong>{talla(regalo.variant)}</strong></span>}
+                {regalo.sizeChanges[0] && <Estado texto="Cambio de talla pendiente" tono="ambar" />}
+              </div>
+              {["SIN_TALLA", "PENDIENTE", "PEDIDO", "LISTO"].includes(regalo.status) && (
+                <p className="mt-3 text-sm text-ink-600">
+                  {regalo.status === "SIN_TALLA" && regalo.campaign.sizeDeadline ? `Elige tu talla antes del ${formatDate(regalo.campaign.sizeDeadline)}. ` : ""}
+                  Recógelo antes del <strong>{formatDate(regalo.deadline)}</strong>: después pasará a la tienda del club.
+                </p>
+              )}
+              {["SIN_TALLA", "PENDIENTE", "LISTO", "ENTREGADO"].includes(regalo.status) && regalo.campaign.product.variants.length > 1 && (
+                <form action={elegirTallaRegaloAction} className="mt-4 flex flex-wrap items-center gap-2">
+                  <input type="hidden" name="id" value={regalo.id} />
+                  <select name="variantId" defaultValue={regalo.variantId ?? ""} required className="h-11 rounded-xl border border-ink-200 px-3 font-semibold" aria-label="Talla del regalo">
+                    <option value="" disabled>Elige talla…</option>
+                    {sortVariants(regalo.campaign.product.variants).map((v) => <option key={v.id} value={v.id}>{talla(v)}</option>)}
+                  </select>
+                  <Button type="submit" size="sm" variant={regalo.status === "SIN_TALLA" ? "primary" : "outline"}>
+                    {regalo.status === "SIN_TALLA" ? "Guardar mi talla" : regalo.status === "PENDIENTE" ? "Cambiar talla" : "Pedir cambio de talla"}
+                  </Button>
+                </form>
+              )}
+            </Reveal>
+          )}
+
+          {ropa.length > 0 && (
+            <Reveal className="scroll-mt-24 rounded-2xl border border-ink-100 p-6" id="ropa">
+              <h2 className="mb-4 flex items-center gap-2 text-2xl font-bold uppercase"><Shirt className="size-5 text-brand-600" /> Mi ropa</h2>
+              <ul className="divide-y divide-ink-100">
+                {ropa.map((i) => {
+                  const cambiable = (PRENDA_SIN_PEDIR.includes(i.status) || PRENDA_EN_CLUB.includes(i.status)) && i.variant.product.variants.length > 1;
+                  return (
+                    <li key={i.id} className="py-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-semibold">{i.quantity} × {i.productName} <span className="font-normal text-ink-500">· {i.variantLabel}</span></span>
+                        <Estado texto={ESTADO_PRENDA[i.status].cliente} tono={ESTADO_PRENDA[i.status].tono} />
+                      </div>
+                      {i.status === "RECHAZADA" && i.rejectReason && <p className="mt-1 text-sm text-ink-500">Motivo: {i.rejectReason}. Te devolvimos {formatPrice(i.refundedCents)}.</p>}
+                      {i.sizeChanges[0] && <p className="mt-1 text-sm text-amber-800">Has pedido cambio de talla: la tienda lo hará si hay stock.</p>}
+                      {cambiable && !i.sizeChanges[0] && (
+                        <details className="mt-2">
+                          <summary className="cursor-pointer text-sm font-semibold text-brand-700">Cambiar de talla</summary>
+                          <form action={pedirCambioTallaAction} className="mt-2 flex flex-wrap items-center gap-2">
+                            <input type="hidden" name="id" value={i.id} />
+                            <select name="variantId" required defaultValue="" className="h-10 rounded-xl border border-ink-200 px-3 text-sm font-semibold" aria-label="Talla nueva">
+                              <option value="" disabled>Talla nueva…</option>
+                              {sortVariants(i.variant.product.variants).filter((v) => v.id !== i.variantId).map((v) => <option key={v.id} value={v.id}>{talla(v)}</option>)}
+                            </select>
+                            <Button type="submit" size="sm" variant="outline">{PRENDA_SIN_PEDIR.includes(i.status) ? "Cambiar" : "Pedir el cambio"}</Button>
+                          </form>
+                          {PRENDA_EN_CLUB.includes(i.status) && <p className="mt-1 text-xs text-ink-500">Se hace si hay stock de la talla nueva{i.status === "ENTREGADA" ? ", al devolver la prenda en el club" : ""}.</p>}
+                        </details>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </Reveal>
+          )}
+
+          {hayQueRecoger && (
+            <Reveal className="rounded-2xl bg-ink-950 p-6 text-white">
+              <h2 className="mb-3 flex items-center gap-2 text-2xl font-bold uppercase"><Clock className="size-5 text-brand-500" /> Cuándo recogerlo</h2>
+              {horarios.length === 0 ? (
+                <p className="text-ink-300">El club publicará pronto los días y horas de recogida. Te avisaremos por correo.</p>
+              ) : (
+                <ul className="space-y-1.5 text-sm">
+                  {horarios.map((h) => (
+                    <li key={h.id}><span className="font-semibold capitalize">{formatDate(h.date, { weekday: "long", day: "numeric", month: "long" })}</span>, de {h.startTime} a {h.endTime} · <span className="text-ink-300">{h.place}</span></li>
+                  ))}
+                </ul>
+              )}
+            </Reveal>
+          )}
           <Reveal className="rounded-2xl border border-ink-100 p-6" delay={0.1}>
             <h2 className="mb-4 flex items-center gap-2 text-2xl font-bold uppercase"><Ticket className="size-5 text-brand-600" /> Mis inscripciones</h2>
             {registrations.length === 0 ? (

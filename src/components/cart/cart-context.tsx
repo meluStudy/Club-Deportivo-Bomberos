@@ -12,6 +12,8 @@ export type CartItem = {
   image?: string;
   quantity: number;
   maxStock: number;
+  /** Stock al añadirlo: lo que pase de ahí va por encargo (el servidor lo comprueba al pagar). */
+  stock?: number;
 };
 
 // ── Almacén externo persistido en localStorage ──

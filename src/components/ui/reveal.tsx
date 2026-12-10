@@ -22,17 +22,21 @@ export function Reveal({
   delay = 0,
   as = "div",
   desde = "abajo",
+  id,
 }: {
   children: React.ReactNode;
   className?: string;
   delay?: number;
   as?: "div" | "section" | "li" | "article";
   desde?: Direccion;
+  /** Para poder enlazar directamente a este bloque (p. ej. /cuenta#regalo). */
+  id?: string;
 }) {
   const quieto = useReducedMotion();
   const Comp = motion[as];
   return (
     <Comp
+      id={id}
       className={cn(className)}
       variants={quieto ? { oculto: { opacity: 0 }, visible: { opacity: 1 } } : variantes[desde]}
       initial="oculto"

@@ -9,8 +9,8 @@ import { prisma } from "@/lib/prisma";
 export const metadata: Metadata = { title: "Nueva contraseña", robots: { index: false } };
 export const dynamic = "force-dynamic";
 
-export default async function RestablecerPage({ searchParams }: { searchParams: Promise<{ token?: string }> }) {
-  const { token } = await searchParams;
+export default async function RestablecerPage({ searchParams }: { searchParams: Promise<{ token?: string; bienvenida?: string }> }) {
+  const { token, bienvenida } = await searchParams;
   const registro = token
     ? await prisma.passwordResetToken.findUnique({ where: { tokenHash: createHash("sha256").update(token).digest("hex") } })
     : null;
@@ -18,14 +18,20 @@ export default async function RestablecerPage({ searchParams }: { searchParams: 
 
   return (
     <AuthShell
-      title={valido ? "Crea tu contraseña nueva" : "Enlace no válido"}
-      subtitle={valido ? "Elige una contraseña que no uses en otros sitios." : "Este enlace ha caducado o ya se ha utilizado."}
+      title={valido ? (bienvenida ? "Te damos la bienvenida" : "Crea tu contraseña nueva") : "Enlace no válido"}
+      subtitle={
+        valido
+          ? bienvenida
+            ? "Crea tu contraseña para entrar en tu cuenta de socio. Después entrarás siempre con tu correo y esta contraseña."
+            : "Elige una contraseña que no uses en otros sitios."
+          : "Este enlace ha caducado o ya se ha utilizado."
+      }
     >
       {valido ? (
         <ResetPasswordForm token={token!} />
       ) : (
         <div className="space-y-5">
-          <Alert tone="error">Los enlaces caducan a la hora y solo se pueden usar una vez.</Alert>
+          <Alert tone="error">Los enlaces solo se pueden usar una vez y caducan (el de bienvenida a los 14 días). Pide uno nuevo con tu correo.</Alert>
           <Link
             href="/recuperar-contrasena"
             className="block rounded-full bg-brand-600 px-6 py-3 text-center font-display font-bold uppercase text-white transition hover:bg-brand-700"
