@@ -46,6 +46,7 @@ export default async function SectionPage({ params }: Props) {
             <h2 className="mb-4 flex items-center gap-2 text-2xl font-bold uppercase">
               <Clock className="size-5 text-brand-600" /> Horarios de entrenamiento
             </h2>
+            {schedule.length === 0 && <p className="text-ink-500">La sección publicará aquí sus horarios muy pronto.</p>}
             <ul className="divide-y divide-ink-200">
               {schedule.map((s, i) => (
                 <li key={i} className="flex flex-col gap-1 py-3 sm:flex-row sm:items-center sm:justify-between">

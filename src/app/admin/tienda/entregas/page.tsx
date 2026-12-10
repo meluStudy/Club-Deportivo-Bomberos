@@ -5,9 +5,9 @@ import { requireTienda } from "@/lib/auth";
 import { AdminHeader, Table, th, td, smallBtn, smallInput } from "@/components/admin/ui";
 import { Alert } from "@/components/ui/form";
 import { Estado } from "@/components/shop/estado";
-import { deshacerEntregaAction, entregarAction, guardarContactoTiendaAction } from "@/actions/tienda";
+import { deshacerEntregaAction, entregarAction, guardarContactoTiendaAction, regalarPrendaAction } from "@/actions/tienda";
 import { ESTADO_PRENDA, ESTADO_REGALO } from "@/lib/estados-tienda";
-import { cn, formatDate, formatDateTime } from "@/lib/utils";
+import { cn, formatDate, formatDateTime, sortVariants } from "@/lib/utils";
 
 const VISTAS = [
   { id: "pendiente", label: "Por entregar" },
@@ -46,6 +46,11 @@ export default async function Entregas({ searchParams }: { searchParams: Promise
     }),
     prisma.user.findUnique({ where: { id: staff.id }, select: { shopContactPhone: true, shopContactNote: true } }),
   ]);
+  const conStock = await prisma.product.findMany({
+    where: { variants: { some: { stock: { gt: 0 } } } },
+    include: { variants: { where: { stock: { gt: 0 } } } },
+    orderBy: { name: "asc" },
+  });
   const entregadores = new Map(
     (await prisma.user.findMany({ where: { id: { in: [...ropa, ...regalos].map((x) => x.deliveredById).filter(Boolean) as string[] } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]),
   );
@@ -58,6 +63,7 @@ export default async function Entregas({ searchParams }: { searchParams: Promise
       {sp.entregado && <div className="mb-6"><Alert tone="success">Entrega anotada ({sp.entregado}). Cada titular recibe un correo de confirmación.</Alert></div>}
       {sp.contacto && <div className="mb-6"><Alert tone="success">Contacto guardado. Lo verán los socios que tengan algo por recoger.</Alert></div>}
       {sp.error && <div className="mb-6"><Alert tone="error">{sp.error}</Alert></div>}
+      {sp.regalado && <div className="mb-6"><Alert tone="success">Regalo anotado: {sp.regalado} unidades descontadas del stock (queda en «Movimientos»).</Alert></div>}
 
       {staff.shopManager && (
         <form action={guardarContactoTiendaAction} className="mb-8 grid gap-3 rounded-2xl bg-white p-5 shadow-card sm:grid-cols-[1fr_2fr_auto] sm:items-end">
@@ -67,6 +73,25 @@ export default async function Entregas({ searchParams }: { searchParams: Promise
           <button className={`${smallBtn} h-11 px-5`}>Guardar</button>
         </form>
       )}
+
+      <details className="mb-8 rounded-2xl bg-white shadow-card">
+        <summary className="cursor-pointer px-5 py-4 font-display text-lg font-bold uppercase hover:text-brand-600">Regalar una prenda del stock</summary>
+        <form action={regalarPrendaAction} className="grid gap-3 border-t border-ink-100 p-5 sm:grid-cols-[2fr_auto_2fr_2fr_auto] sm:items-end">
+          <input type="hidden" name="desde" value="entregas" />
+          <select name="variantId" required defaultValue="" className={`${smallInput} h-11`} aria-label="Prenda y talla">
+            <option value="" disabled>Prenda y talla…</option>
+            {conStock.map((p) => (
+              <optgroup key={p.id} label={p.name}>
+                {sortVariants(p.variants).map((v) => <option key={v.id} value={v.id}>{talla(v)} (quedan {v.stock})</option>)}
+              </optgroup>
+            ))}
+          </select>
+          <input type="number" name="cantidad" min={1} defaultValue={1} className={`${smallInput} h-11 w-20`} aria-label="Unidades" />
+          <input name="destinatario" required placeholder="A quién" className={`${smallInput} h-11`} aria-label="A quién" />
+          <input name="motivo" placeholder="Motivo (opcional)" className={`${smallInput} h-11`} aria-label="Motivo" />
+          <button className={`${smallBtn} h-11 px-5`}>Regalar</button>
+        </form>
+      </details>
 
       <form className="mb-6 flex flex-wrap gap-2" action="/admin/tienda/entregas">
         <input type="hidden" name="vista" value={vista} />

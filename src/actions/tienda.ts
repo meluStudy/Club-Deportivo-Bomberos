@@ -269,19 +269,23 @@ export async function regaloDesdeStockAction(formData: FormData) {
 // ─── Stock ───
 
 /** Prenda que regala el club: sale del stock y queda anotado a quién y por qué. */
+/** Lo pueden hacer los administradores y los responsables de tienda. */
 export async function regalarPrendaAction(formData: FormData) {
-  const admin = await requireAdmin();
+  const staff = await requireTienda();
+  // Vuelve a la pantalla desde la que se regaló (stock para admins, entregas para la tienda)
+  const desde = str(formData, "desde") === "entregas" ? "/admin/tienda/entregas" : "/admin/tienda";
   const variantId = str(formData, "variantId");
   const cantidad = Math.max(1, entero(formData, "cantidad"));
   const destinatario = str(formData, "destinatario");
   const motivo = str(formData, "motivo");
-  if (!destinatario) volver("/admin/tienda", { error: "Indica a quién se regala." });
+  if (!variantId) volver(desde, { error: "Elige la prenda y la talla." });
+  if (!destinatario) volver(desde, { error: "Indica a quién se regala." });
   const descontado = await prisma.productVariant.updateMany({ where: { id: variantId, stock: { gte: cantidad } }, data: { stock: { decrement: cantidad } } });
-  if (!descontado.count) volver("/admin/tienda", { error: "No hay stock suficiente para regalar esa cantidad." });
+  if (!descontado.count) volver(desde, { error: "No hay stock suficiente para regalar esa cantidad." });
   await prisma.stockMovement.create({
-    data: { variantId, delta: -cantidad, type: "REGALO", note: `Regalo a ${destinatario}${motivo ? ` · ${motivo}` : ""}`, userId: admin.id },
+    data: { variantId, delta: -cantidad, type: "REGALO", note: `Regalo a ${destinatario}${motivo ? ` · ${motivo}` : ""}`, userId: staff.id },
   });
-  volver("/admin/tienda", { regalado: cantidad });
+  volver(desde, { regalado: cantidad });
 }
 
 // ─── Horarios de recogida ───

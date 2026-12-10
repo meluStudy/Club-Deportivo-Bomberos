@@ -146,3 +146,40 @@ export async function markMessageReadAction(formData: FormData) {
   await prisma.contactMessage.update({ where: { id: str(formData, "id") }, data: { read: true } });
   refresh();
 }
+
+// ─── Secciones ───
+
+/**
+ * Página de una sección: el responsable edita la suya; el administrador, todas
+ * (y además el nombre y si se muestra en la web).
+ */
+export async function updateSectionAction(formData: FormData) {
+  const staff = await requireStaff();
+  const id = str(formData, "id");
+  const section = await prisma.section.findUnique({ where: { id } });
+  if (!section || !(isAdmin(staff) || staff.managedSectionId === id)) return;
+
+  // Horarios: una línea por horario, «Día | Hora | Lugar»
+  const schedule = str(formData, "schedule")
+    .split("\n")
+    .map((l) => l.split("|").map((x) => x.trim()))
+    .filter(([day]) => day)
+    .slice(0, 20)
+    .map(([day, time = "", place = ""]) => ({ day, time, place }));
+  const email = str(formData, "contactEmail").toLowerCase();
+
+  await prisma.section.update({
+    where: { id },
+    data: {
+      tagline: str(formData, "tagline").slice(0, 160) || section.tagline,
+      description: str(formData, "description").slice(0, 20000) || section.description,
+      schedule: JSON.stringify(schedule),
+      coach: str(formData, "coach").slice(0, 200) || null,
+      contactEmail: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : null,
+      coverImage: str(formData, "image") || section.coverImage,
+      ...(isAdmin(staff) ? { name: str(formData, "name") || section.name, active: formData.get("active") === "on" } : {}),
+    },
+  });
+  revalidatePath(`/secciones/${section.slug}`);
+  refresh();
+}

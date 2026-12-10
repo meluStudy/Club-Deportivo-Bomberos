@@ -13,6 +13,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     { href: admin ? "/admin/tienda" : "/admin/tienda/entregas", label: "Tienda", icon: "ShoppingBag", show: tienda },
     { href: "/admin/pedidos", label: "Pedidos", icon: "Package", show: admin },
     { href: "/admin/regalo", label: "Regalo anual", icon: "Gift", show: tienda },
+    { href: "/admin/secciones", label: admin ? "Secciones" : "Mi sección", icon: "LayoutGrid", show: admin || Boolean(staff.managedSectionId) },
     { href: "/admin/eventos", label: "Eventos", icon: "CalendarDays", show: admin || Boolean(staff.managedSectionId) },
     { href: "/admin/noticias", label: "Noticias", icon: "Newspaper", show: true },
     { href: "/admin/mensajes", label: "Mensajes", icon: "MessageSquare", show: admin },
